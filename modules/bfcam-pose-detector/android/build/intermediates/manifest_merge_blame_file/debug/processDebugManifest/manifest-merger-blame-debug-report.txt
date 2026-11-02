@@ -1,0 +1,26 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="expo.modules.bfcamposedetector" >
+4
+5    <uses-sdk android:minSdkVersion="24" />
+6
+7    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+7-->C:\Workspace\BFCamExpo\modules\bfcam-pose-detector\android\src\main\AndroidManifest.xml:2:2-74
+7-->C:\Workspace\BFCamExpo\modules\bfcam-pose-detector\android\src\main\AndroidManifest.xml:2:19-71
+8    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+8-->C:\Workspace\BFCamExpo\modules\bfcam-pose-detector\android\src\main\AndroidManifest.xml:3:2-84
+8-->C:\Workspace\BFCamExpo\modules\bfcam-pose-detector\android\src\main\AndroidManifest.xml:3:19-81
+9
+10    <application>
+10-->C:\Workspace\BFCamExpo\modules\bfcam-pose-detector\android\src\main\AndroidManifest.xml:4:2-176
+11        <service
+11-->C:\Workspace\BFCamExpo\modules\bfcam-pose-detector\android\src\main\AndroidManifest.xml:4:15-162
+12            android:name="expo.modules.bfcamposedetector.BackgroundExportService"
+12-->C:\Workspace\BFCamExpo\modules\bfcam-pose-detector\android\src\main\AndroidManifest.xml:4:24-93
+13            android:exported="false"
+13-->C:\Workspace\BFCamExpo\modules\bfcam-pose-detector\android\src\main\AndroidManifest.xml:4:94-118
+14            android:foregroundServiceType="dataSync" />
+14-->C:\Workspace\BFCamExpo\modules\bfcam-pose-detector\android\src\main\AndroidManifest.xml:4:119-159
+15    </application>
+16
+17</manifest>

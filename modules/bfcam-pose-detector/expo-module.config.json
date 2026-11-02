@@ -1,0 +1,9 @@
+{
+  "platforms": ["android", "apple"],
+  "apple": {
+    "modules": ["BFCamPoseDetectorModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.bfcamposedetector.BFCamPoseDetectorModule"]
+  }
+}
