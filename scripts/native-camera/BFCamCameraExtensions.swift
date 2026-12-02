@@ -38,7 +38,7 @@ extension CameraView {
         }
         device.isSubjectAreaChangeMonitoringEnabled = !locked
         promise.resolve(true)
-      } catch { promise.reject("BFCAM_FOCUS_FAILED", "無法對焦，請再點一次。", error) }
+      } catch { promise.reject(Exception(name: "BFCAM_FOCUS_FAILED", description: "無法對焦，請再點一次。", code: "BFCAM_FOCUS_FAILED").causedBy(error)) }
     }
   }
 
@@ -50,7 +50,7 @@ extension CameraView {
         defer { device.unlockForConfiguration() }
         device.videoZoomFactor = max(device.minAvailableVideoZoomFactor, min(device.maxAvailableVideoZoomFactor, CGFloat(ratio)))
         promise.resolve(true)
-      } catch { promise.reject("BFCAM_ZOOM_FAILED", "無法調整倍率。", error) }
+      } catch { promise.reject(Exception(name: "BFCAM_ZOOM_FAILED", description: "無法調整倍率。", code: "BFCAM_ZOOM_FAILED").causedBy(error)) }
     }
   }
   func bfcamExposure(_ ev: Double, promise: Promise) {
@@ -59,7 +59,7 @@ extension CameraView {
       do {
         try device.lockForConfiguration(); defer { device.unlockForConfiguration() }
         device.setExposureTargetBias(max(device.minExposureTargetBias, min(device.maxExposureTargetBias, Float(ev)))) { _ in promise.resolve(true) }
-      } catch { promise.reject("BFCAM_EXPOSURE_FAILED", "無法調整曝光", error) }
+      } catch { promise.reject(Exception(name: "BFCAM_EXPOSURE_FAILED", description: "無法調整曝光", code: "BFCAM_EXPOSURE_FAILED").causedBy(error)) }
     }
   }
 

@@ -10,7 +10,7 @@ import type {CompositionTemplate} from '../../types/composition';
 import type {NormalizedFaceBounds} from '../../utils/compositionRecommender';
 import type {SharedValue} from 'react-native-reanimated';
 import {PoseDetectionOverlay} from '../PoseDetectionOverlay/PoseDetectionOverlay';
-import type {NormalizedPose} from '../../utils/poseDetection';
+import type {SmartSubjectGeometry} from '../../utils/smartSubjectGeometry';
 import {FoodCompositionDrawing} from '../FoodComposition/FoodCompositionDrawing';
 import type {FoodComposition} from '../../utils/foodComposition';
 
@@ -23,7 +23,8 @@ type Props = {
   silhouetteLocked: boolean;
   silhouetteResetKey: number;
   detectedFaces: NormalizedFaceBounds[];
-  detectedPose: NormalizedPose | null;
+  smartCompositionActive: boolean;
+  subjectGeometry: SmartSubjectGeometry | null;
   mirrored: boolean;
   cameraZoom: SharedValue<number>;
   followZoom: boolean;
@@ -39,9 +40,9 @@ export function CompositionOverlay(props: Props) {
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill} onLayout={onLayout}>
       {props.guidesVisible && <GuideRenderer guides={props.template.guides} />}
       <DetectionOverlay faces={props.detectedFaces} mirrored={props.mirrored} />
-      <PoseDetectionOverlay pose={props.detectedPose} mirrored={props.mirrored} />
+      {props.smartCompositionActive && props.silhouetteVisible && props.subjectGeometry && <PoseDetectionOverlay geometry={props.subjectGeometry} mirrored={props.mirrored} opacity={props.silhouetteOpacity} />}
       <CompositionScoreBadge score={props.showScore === false ? null : score} />
-      {props.silhouetteVisible && size.width > 0 && size.height > 0 && (
+      {!props.smartCompositionActive && props.silhouetteVisible && size.width > 0 && size.height > 0 && (
         <Silhouette
           definition={props.foodComposition ? {...props.template.silhouette, width: Math.min(size.width * .9, size.height * .7) / size.width, height: Math.min(size.width * .9, size.height * .7) / size.height} : props.template.silhouette}
           drawing={props.foodComposition ? <FoodCompositionDrawing config={props.foodComposition} /> : undefined}

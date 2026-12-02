@@ -176,6 +176,12 @@ test('old camera preferences survive and food preferences are normalized', () =>
   assert.deepEqual(parseCameraPreferences({foodComposition: {plates: 50, cups: -1, angle: 'invalid', arrangement: 'invalid'}}).foodComposition, {plates: 4, cups: 0, angle: 'overhead', arrangement: 'auto'});
 });
 
+test('recording resolution defaults to 1080p and restores an explicit 720p preference', () => {
+  assert.equal(parseCameraPreferences({}).recordingResolution, '1080p');
+  assert.equal(parseCameraPreferences({recordingResolution: '720p'}).recordingResolution, '720p');
+  assert.equal(parseCameraPreferences({recordingResolution: 'invalid'}).recordingResolution, '1080p');
+});
+
 test('draft restoration preserves the premium photo identity across copied source paths', () => {
   const draft = parseEditorDraft({version: 3, path: '/new-source.jpg', photoId: '/original-source.jpg', usedSmartComposition: true,
     edit: {filterIndex: 0, strength: 1, geometry: initialGeometry, adjustments: initialAdjustments, healSpots: [], brushStrokes: [], warpStrokes: []}});
@@ -225,4 +231,80 @@ test('vertical framing errors give vertical guidance instead of a false horizont
   const template = {...compositionTemplates[1], silhouette: {...compositionTemplates[1].silhouette, x: .5, y: .7, height: .6}};
   const score = scoreFaceComposition([{x: .4, y: .1, width: .2, height: .16}], template);
   assert.equal(score.hint, '人物往下一點。');
+});
+
+test('guided scenes apply existing templates and three selectable poses with unique IDs', () => {
+  const {guidedScenes, guidedSceneOptions, guidedSceneTemplateIndex} = require('../src/scenarios/guidedCapture.ts');
+  const {suggestedCompositionPoses} = require('../src/templates/poseSuggestions.ts');
+  const {selectablePoseCatalog} = require('../src/silhouettes/catalog.ts');
+  const ids = selectablePoseCatalog.map(pose => pose.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const scene of guidedScenes) {
+    assert.ok(guidedSceneTemplateIndex(scene) >= 0);
+    assert.equal(guidedSceneOptions(scene).length, 3);
+    assert.equal(suggestedCompositionPoses(scene.templateId, 1).length, 3);
+    assert.equal(suggestedCompositionPoses(scene.templateId, 2).length, 3);
+  }
+});
+
+test('automatic food composition angle handles the front camera and preserves angle near a threshold', () => {
+  const {foodAngleFromGravity} = require('../src/utils/foodComposition.ts');
+  assert.equal(foodAngleFromGravity(.99, 'back'), 'overhead');
+  assert.equal(foodAngleFromGravity(-.99, 'front'), 'overhead');
+  assert.equal(foodAngleFromGravity(.9, 'back', 'overhead'), 'overhead');
+  assert.equal(foodAngleFromGravity(.9, 'back'), 'angled');
+  assert.equal(foodAngleFromGravity(.1, 'back'), 'level');
+});
+
+test('video composition hints require repeated stable face observations', () => {
+  const {createLiveComposition, updateLiveComposition} = require('../src/utils/liveComposition.ts');
+  const state = createLiveComposition();
+  const face = {x: .6, y: .22, width: .14, height: .2};
+  const target = {x: .4, y: .42, width: .2, height: .4};
+  assert.equal(updateLiveComposition(state, [face], 1000, target).hint, '');
+  for (const time of [1300, 1600, 1900, 2200]) updateLiveComposition(state, [face], time, target);
+  assert.ok(state.hint);
+  assert.equal(updateLiveComposition(state, [], 3500, target).hint, '');
+});
+
+test('smart composition uses clear skeleton geometry before scene labels', () => {
+  const {recommendSkeletonComposition} = require('../src/utils/geometryComposition.ts');
+  const {buildCompositionTarget} = require('../src/utils/subjectComposition.ts');
+  const pose = {landmarks: [
+    {name: 'leftShoulder', x: .24, y: .24, confidence: .95},
+    {name: 'rightShoulder', x: .40, y: .24, confidence: .95},
+    {name: 'leftHip', x: .48, y: .60, confidence: .95},
+    {name: 'rightHip', x: .64, y: .60, confidence: .95},
+  ]};
+  const decision = recommendSkeletonComposition(pose, 900, 1600);
+  assert.equal(compositionTemplates[decision.templateIndex].id, 'diagonal');
+  assert.equal(buildCompositionTarget([{text: 'building', confidence: .95}], decision).templateIndex, decision.templateIndex);
+  assert.equal(recommendSkeletonComposition(pose, 0, 1600), null);
+});
+
+test('guided scene selections round trip through camera preferences', () => {
+  const {guidedScenes} = require('../src/scenarios/guidedCapture.ts');
+  for (const scene of guidedScenes) {
+    const saved = parseCameraPreferences({
+      activeScenarioId: scene.id,
+      templateId: scene.templateId,
+      pose: scene.poseIds[0],
+    });
+    assert.equal(saved.activeScenarioId, scene.id);
+    assert.equal(saved.templateId, scene.templateId);
+    assert.equal(saved.pose, scene.poseIds[0]);
+    assert.deepEqual(parseCameraPreferences(JSON.parse(JSON.stringify(saved))), saved);
+  }
+  assert.equal(parseCameraPreferences({activeScenarioId: 'unknown'}).activeScenarioId, null);
+});
+
+test('smart composition uses the Android centered fallback for a person without reliable skeleton geometry', () => {
+  const {buildSubjectRecommendations} = require('../src/utils/subjectComposition.ts');
+  const common = {width: 1080, height: 1920, pose: null, objects: [], mirrored: false};
+  const face = {x: 500, y: 400, width: 100, height: 150};
+  const portrait = buildSubjectRecommendations({...common, faces: [face], labels: [{text: 'mountain', confidence: .95}]});
+  assert.equal(compositionTemplates[portrait[0].templateIndex].id, 'centered');
+  const person = buildSubjectRecommendations({...common, faces: [], labels: [{text: 'person', confidence: .9}]});
+  assert.equal(compositionTemplates[person[0].templateIndex].id, 'centered');
+  assert.equal(person[0].showSilhouette, false);
 });

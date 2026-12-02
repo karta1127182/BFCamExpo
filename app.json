@@ -11,7 +11,7 @@
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.bfcam.expo",
       "infoPlist": {
-        "NSPhotoLibraryAddUsageDescription": "允許 BFCam 將編輯完成的照片儲存到相簿。",
+        "NSPhotoLibraryAddUsageDescription": "允許 BFCam 將照片與影片儲存到相簿。",
         "ITSAppUsesNonExemptEncryption": false,
         "NSMotionUsageDescription": "允許 BFCam 使用裝置方向顯示拍攝水平儀。"
       }
@@ -56,7 +56,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "允許 BFCam 使用相機拍攝照片。",
+          "cameraPermission": "允許 BFCam 使用相機拍攝照片與錄影。",
           "microphonePermission": "允許 BFCam 使用麥克風錄製影片。",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": false
@@ -65,8 +65,8 @@
       [
         "expo-media-library",
         {
-          "photosPermission": "允許 BFCam 讀取照片。",
-          "savePhotosPermission": "允許 BFCam 將編輯完成的照片儲存到相簿。",
+          "photosPermission": "允許 BFCam 讀取照片與影片，以便匯入照片及管理 BFCam 相簿。",
+          "savePhotosPermission": "允許 BFCam 將照片與影片儲存到相簿。",
           "granularPermissions": [
             "photo"
           ]

@@ -4348,5 +4348,385 @@
     "Show the steps for the current pose",
     "現在のポーズの手順を表示",
     "현재 자세의 안내 단계 보기"
+  ],
+  "展開工具面板": [
+    "Show tools",
+    "ツールパネルを開く",
+    "도구 패널 펼치기"
+  ],
+  "收合工具面板": [
+    "Hide tools",
+    "ツールパネルを閉じる",
+    "도구 패널 접기"
+  ],
+  "自動": [
+    "Auto",
+    "自動",
+    "자동"
+  ],
+  "骨架・對角線構圖": [
+    "Skeleton: diagonal",
+    "骨格・対角線構図",
+    "골격·대각선 구도"
+  ],
+  "骨架・向右留白": [
+    "Skeleton: space on the right",
+    "骨格・右に余白",
+    "골격·오른쪽 여백"
+  ],
+  "骨架・向左留白": [
+    "Skeleton: space on the left",
+    "骨格・左に余白",
+    "골격·왼쪽 여백"
+  ],
+  "骨架・三角構圖": [
+    "Skeleton: triangle",
+    "骨格・三角構図",
+    "골격·삼각형 구도"
+  ],
+  "骨架・坐姿置中": [
+    "Skeleton: seated and centered",
+    "骨格・座位を中央に",
+    "골격·앉은 자세 중앙 배치"
+  ],
+  "骨架・置中構圖": [
+    "Skeleton: centered",
+    "骨格・中央構図",
+    "골격·중앙 구도"
+  ],
+  "人物・基本置中": [
+    "Person: basic centering",
+    "人物・基本の中央構図",
+    "인물·기본 중앙 배치"
+  ],
+  "線條・框架構圖": [
+    "Lines: frame",
+    "線・フレーム構図",
+    "선·프레임 구도"
+  ],
+  "線條・對稱構圖": [
+    "Lines: symmetry",
+    "線・対称構図",
+    "선·대칭 구도"
+  ],
+  "線條・引導線構圖": [
+    "Lines: leading lines",
+    "線・誘導線構図",
+    "선·유도선 구도"
+  ],
+  "線條・水平三分構圖": [
+    "Lines: horizontal thirds",
+    "線・水平の三分割構図",
+    "선·수평 삼분할 구도"
+  ],
+  "線條・對角線構圖": [
+    "Lines: diagonal",
+    "線・対角線構図",
+    "선·대각선 구도"
+  ],
+  "線條・垂直置中": [
+    "Lines: vertical centering",
+    "線・垂直の中央構図",
+    "선·수직 중앙 배치"
+  ],
+  "軀幹呈明顯斜向，建議沿身體延伸方向安排對角線；請依實際傾斜方向取景。": [
+    "The torso leans noticeably. Compose along its diagonal direction.",
+    "胴体が傾いています。体の伸びる方向に合わせて対角線で構図を整えましょう。",
+    "몸통이 기울어져 있습니다. 몸이 뻗는 대각선 방향에 맞춰 구도를 잡으세요."
+  ],
+  "手臂向右延伸，建議人物靠左，右側保留動作空間。": [
+    "The arm extends right. Place the person left and leave room on the right.",
+    "腕が右に伸びています。人物を左に配置し、右に動作の余白を残しましょう。",
+    "팔이 오른쪽으로 뻗어 있습니다. 인물을 왼쪽에 두고 오른쪽에 여백을 남기세요."
+  ],
+  "手臂向左延伸，建議人物靠右三分線，左側保留動作空間。": [
+    "The arm extends left. Place the person on the right third and leave room on the left.",
+    "腕が左に伸びています。人物を右の三分割線に配置し、左に余白を残しましょう。",
+    "팔이 왼쪽으로 뻗어 있습니다. 인물을 오른쪽 삼분할선에 두고 왼쪽에 여백을 남기세요."
+  ],
+  "手肘外展或雙腿張開形成三角支撐，建議保留肢體兩側空間。": [
+    "Spread elbows or legs form a triangular base. Leave space around the limbs.",
+    "肘や脚の広がりが三角形の支えを作っています。手足の両側に余白を残しましょう。",
+    "벌어진 팔꿈치나 다리가 삼각형을 만듭니다. 팔다리 양쪽에 공간을 남기세요."
+  ],
+  "骨架呈坐姿，建議置中安排並保留膝蓋與腳部空間。": [
+    "The skeleton suggests sitting. Center the person and leave room for knees and feet.",
+    "骨格から座位が推定されます。中央に配置し、膝と足の余白を残しましょう。",
+    "골격이 앉은 자세로 보입니다. 중앙에 배치하고 무릎과 발 공간을 확보하세요."
+  ],
+  "軀幹接近直立，以置中構圖保持人物視覺平衡。": [
+    "The torso is nearly upright. Centering helps balance the portrait.",
+    "胴体はほぼ直立しています。中央構図で人物のバランスを整えましょう。",
+    "몸통이 거의 수직입니다. 중앙 구도로 인물의 균형을 잡으세요."
+  ],
+  "主要線條形成近似四邊框，建議以內框集中視覺重心；不代表已辨識門窗。": [
+    "The main lines form an approximate frame. Use its interior as a focus; doors or windows are not verified.",
+    "主な線が四角い枠に近い形を作っています。枠内に視線を集めましょう。ドアや窓を認識したとは限りません。",
+    "주요 선이 사각 프레임과 비슷합니다. 안쪽에 시선을 모으세요. 문이나 창문을 확인한 것은 아닙니다."
+  ],
+  "左右有接近對稱的主要直線，建議對齊中央軸；仍請確認實際結構。": [
+    "Main lines appear roughly symmetric. Align the central axis and check the actual structure.",
+    "左右にほぼ対称の主線があります。中央軸を合わせ、実際の構造を確認してください。",
+    "주요 선이 좌우로 대략 대칭입니다. 중앙축을 맞추고 실제 구조를 확인하세요."
+  ],
+  "多條斜線向畫面內匯聚，建議沿線條引導視線至交會區域。": [
+    "Several diagonal lines converge inward. Guide attention toward their meeting area.",
+    "複数の斜線が画面内に収束しています。交わる領域へ視線を導きましょう。",
+    "여러 사선이 화면 안으로 모입니다. 교차 영역으로 시선을 유도하세요."
+  ],
+  "偵測到主要水平線，建議將它安排在上方或下方三分線；不一定是地平線。": [
+    "A dominant horizontal line was found. Place it on an upper or lower third; it may not be a horizon.",
+    "主な水平線を検出しました。上下いずれかの三分割線に配置しましょう。地平線とは限りません。",
+    "주요 수평선이 감지되었습니다. 위나 아래 삼분할선에 배치하세요. 지평선은 아닐 수 있습니다."
+  ],
+  "主要線條呈斜向，建議依斜線方向安排畫面。": [
+    "The dominant line is diagonal. Compose along its direction.",
+    "主な線は斜めに伸びています。その方向に合わせて構図を整えましょう。",
+    "주요 선이 대각선입니다. 선의 방향에 맞춰 구도를 잡으세요."
+  ],
+  "主要直線呈垂直方向，建議保持相機水平並平衡左右空間。": [
+    "The main lines are vertical. Keep the camera level and balance space on both sides.",
+    "主な直線は垂直です。カメラを水平に保ち、左右の余白を整えましょう。",
+    "주요 직선이 수직입니다. 카메라 수평을 유지하고 좌우 공간을 균형 있게 배치하세요."
+  ],
+  "多人畫面先以置中保留合照空間，單人骨架無法代表所有人的動作。": [
+    "Center the group first. A single skeleton cannot represent everyone.",
+    "集合写真はまず中央に配置します。1人の骨格で全員の動作は判断できません。",
+    "단체는 우선 중앙에 배치합니다. 한 사람의 골격으로 모두의 동작을 판단할 수 없습니다."
+  ],
+  "骨架資訊不足，先提供人物置中建議，請讓肩膀、髖部與肢體清楚入鏡。": [
+    "Not enough skeleton data. Start centered and keep shoulders, hips and limbs visible.",
+    "骨格情報が不足しています。まず中央に配置し、肩・腰・手足をはっきり写してください。",
+    "골격 정보가 부족합니다. 우선 중앙에 배치하고 어깨, 엉덩이와 팔다리가 보이게 하세요."
+  ],
+  "未取得明確主線條，暫依場景提供基本建議。": [
+    "No clear dominant lines were found. Using a basic scene suggestion.",
+    "明確な主線が見つからないため、場面に基づく基本の提案を表示します。",
+    "뚜렷한 주요 선이 없어 장면에 따른 기본 구도를 제안합니다."
+  ],
+  "已套用構圖參考線，請依主要線條調整取景": [
+    "Composition guides applied. Adjust framing to the main lines.",
+    "構図ガイドを適用しました。主な線に合わせて画角を調整してください。",
+    "구도 안내선이 적용되었습니다. 주요 선에 맞춰 구도를 조절하세요."
+  ],
+  "請依構圖參考線調整取景": [
+    "Adjust framing using the composition guides",
+    "構図ガイドに合わせて画角を調整してください",
+    "구도 안내선에 맞춰 구도를 조절하세요"
+  ],
+  "錄影": [
+    "Video",
+    "動画",
+    "동영상"
+  ],
+  "拍照模式": [
+    "Photo mode",
+    "写真モード",
+    "사진 모드"
+  ],
+  "錄影引導開": [
+    "Video guides on",
+    "動画ガイドオン",
+    "동영상 가이드 켜짐"
+  ],
+  "錄影引導關": [
+    "Video guides off",
+    "動画ガイドオフ",
+    "동영상 가이드 꺼짐"
+  ],
+  "開始錄影": [
+    "Start recording",
+    "録画開始",
+    "녹화 시작"
+  ],
+  "停止錄影": [
+    "Stop recording",
+    "録画停止",
+    "녹화 정지"
+  ],
+  "錄影中": [
+    "Recording",
+    "録画中",
+    "녹화 중"
+  ],
+  "無聲錄影": [
+    "Recording without audio",
+    "音声なしで録画",
+    "오디오 없이 녹화"
+  ],
+  "重試儲存": [
+    "Retry saving",
+    "保存を再試行",
+    "저장 다시 시도"
+  ],
+  "重新啟動相機": [
+    "Restart camera",
+    "カメラを再起動",
+    "카메라 다시 시작"
+  ],
+  "影片儲存失敗": [
+    "Video could not be saved",
+    "動画を保存できませんでした",
+    "동영상을 저장할 수 없습니다"
+  ],
+  "錄影失敗，請再試一次。": [
+    "Recording failed. Try again.",
+    "録画に失敗しました。もう一度お試しください。",
+    "녹화에 실패했습니다. 다시 시도하세요."
+  ],
+  "需要相簿寫入權限才能儲存影片。": [
+    "Allow photo library access to save videos.",
+    "動画の保存には写真ライブラリへのアクセスが必要です。",
+    "동영상을 저장하려면 사진 보관함 접근을 허용하세요."
+  ],
+  "照片尚未儲存": [
+    "Photo not saved",
+    "写真が保存されていません",
+    "사진이 저장되지 않았습니다"
+  ],
+  "離開後，這張照片和編輯內容都會消失。": [
+    "Leaving discards this photo and your edits.",
+    "離れると写真と編集内容が破棄されます。",
+    "나가면 사진과 편집 내용이 삭제됩니다."
+  ],
+  "繼續編輯": [
+    "Keep editing",
+    "編集を続ける",
+    "편집 계속"
+  ],
+  "放棄照片": [
+    "Discard photo",
+    "写真を破棄",
+    "사진 버리기"
+  ],
+  "照片預覽": [
+    "Photo preview",
+    "写真プレビュー",
+    "사진 미리보기"
+  ],
+  "靠牆": [
+    "Wall",
+    "壁にもたれる",
+    "벽 기대기"
+  ],
+  "樓梯": [
+    "Stairs",
+    "階段",
+    "계단"
+  ],
+  "男生側肩靠牆": [
+    "Men · Shoulder against wall",
+    "男性・肩を壁に寄せる",
+    "남성 · 어깨를 벽에 기대기"
+  ],
+  "女生側肩靠牆": [
+    "Women · Shoulder against wall",
+    "女性・肩を壁に寄せる",
+    "여성 · 어깨를 벽에 기대기"
+  ],
+  "男生樓梯錯步": [
+    "Men · Staggered stance on stairs",
+    "男性・階段で段違いに立つ",
+    "남성 · 계단에 발을 엇갈려 서기"
+  ],
+  "女生樓梯扶欄": [
+    "Women · Stair rail pose",
+    "女性・階段で手すりに手を添える",
+    "여성 · 계단 난간 잡기"
+  ],
+  "讓肩膀輕靠牆面，視線朝空白的一側。": [
+    "Rest your shoulder lightly on the wall and look toward the open space.",
+    "肩を軽く壁に寄せ、余白のある方向を見ます。",
+    "어깨를 벽에 가볍게 기대고 여백 쪽을 바라보세요."
+  ],
+  "雙腳分站在不同階梯，讓扶手或階梯線指向人物。": [
+    "Stand with feet on different steps and use the railing or stairs to lead toward the subject.",
+    "両足を別の段に置き、手すりや段の線を人物へ導きます。",
+    "양발을 다른 계단에 두고 난간이나 계단 선이 인물을 향하게 하세요."
+  ],
+  "牆面可以留白，讓人物靠畫面的一側。": [
+    "Use the wall as open space and place the subject to one side.",
+    "壁を余白にし、人物を画面の片側に置きます。",
+    "벽을 여백으로 두고 인물을 화면 한쪽에 배치하세요."
+  ],
+  "沿著階梯或扶手帶出方向，並保留人物腳下空間。": [
+    "Follow the direction of the steps or railing and leave space below the feet.",
+    "階段や手すりの方向を生かし、足元に余白を残します。",
+    "계단이나 난간의 방향을 활용하고 발밑에 여백을 남기세요."
+  ],
+  "推薦姿勢": [
+    "Suggested poses",
+    "おすすめポーズ",
+    "추천 포즈"
+  ],
+  "查看適合的構圖": [
+    "See matching compositions",
+    "相性のよい構図を見る",
+    "어울리는 구도 보기"
+  ],
+  "牆面留白，人物靠一側。": [
+    "Leave open wall space and place the subject to one side.",
+    "壁に余白を残し、人物を片側に置きます。",
+    "벽에 여백을 두고 인물을 한쪽에 배치하세요."
+  ],
+  "讓扶手線延伸到人物。": [
+    "Let the railing lead toward the subject.",
+    "手すりの線が人物に向かうように構えます。",
+    "난간 선이 인물을 향하게 구도를 잡으세요."
+  ],
+  "讓頭和雙臂形成三角。": [
+    "Frame the head and arms as a triangle.",
+    "頭と両腕で三角形を作ります。",
+    "머리와 두 팔로 삼각형을 만드세요."
+  ],
+  "麥克風開": [
+    "Microphone on",
+    "マイクオン",
+    "마이크 켜짐"
+  ],
+  "麥克風關": [
+    "Microphone off",
+    "マイクオフ",
+    "마이크 꺼짐"
+  ],
+  "影片儲存失敗，請確認相簿權限後重試。": [
+    "Could not save the video. Check Photos permissions and try again.",
+    "動画を保存できませんでした。写真へのアクセス権限を確認して再試行してください。",
+    "동영상을 저장하지 못했습니다. 사진 접근 권한을 확인한 후 다시 시도하세요."
+  ],
+  "請至系統設定允許麥克風權限。": [
+    "Allow microphone access in Settings.",
+    "設定でマイクへのアクセスを許可してください。",
+    "설정에서 마이크 접근을 허용하세요."
+  ],
+  "雙指縮放與移動": [
+    "Use two fingers to zoom and pan",
+    "2本指で拡大縮小と移動",
+    "두 손가락으로 확대·축소 및 이동"
+  ],
+  "影片已儲存至 BFCam 相簿。": [
+    "Video saved to the BFCam album.",
+    "動画をBFCamアルバムに保存しました。",
+    "동영상을 BFCam 앨범에 저장했습니다."
+  ],
+  "影片已儲存至照片圖庫。": [
+    "Video saved to Photos.",
+    "動画を写真ライブラリに保存しました。",
+    "동영상을 사진 보관함에 저장했습니다."
+  ],
+  "錄影解析度": [
+    "Video resolution",
+    "動画解像度",
+    "동영상 해상도"
+  ],
+  "錄影引導": [
+    "Recording guides",
+    "録画ガイド",
+    "동영상 가이드"
+  ],
+  "麥克風": [
+    "Microphone",
+    "マイク",
+    "마이크"
   ]
 }

@@ -2,9 +2,11 @@ import {Pressable, Text, View} from '../../i18n/components';
 import React, {useEffect, useRef, useState} from 'react';
 import {Animated, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Aperture, Eye, Grid3X3, Images, PersonStanding, SlidersHorizontal, SwitchCamera, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
+import {Aperture, ChevronDown, ChevronUp, Eye, Grid3X3, Images, PersonStanding, SlidersHorizontal, SwitchCamera, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionTemplates} from '../../templates';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
+import {CompositionPoseSuggestions} from '../RecommendationPanel/CompositionPoseSuggestions';
+import {guidedScenes, guidedSceneOptions, type GuidedScene} from '../../scenarios/guidedCapture';
 import {GuideRenderer} from '../GuideRenderer/GuideRenderer';
 import {PoseDrawing} from '../Silhouette/Silhouette';
 import {
@@ -28,7 +30,7 @@ import {colors} from '../../theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {poseScenes, poseSceneIds, type PoseSceneId} from '../../silhouettes/poseScenes';
 import {FoodCompositionPicker} from '../FoodComposition/FoodCompositionPicker';
-import type {FoodComposition} from '../../utils/foodComposition';
+import type {FoodAngle, FoodComposition} from '../../utils/foodComposition';
 import {PoseCoaching} from '../PoseCoaching/PoseCoaching';
 import type {NormalizedPose} from '../../utils/poseDetection';
 
@@ -36,11 +38,14 @@ const FAVORITE_POSES_KEY = '@bfcam/favorite-poses/v1';
 const RECENT_POSES_KEY = '@bfcam/recent-poses/v1';
 
 type Props = {
+  onDockHeight: (height: number) => void;
+  onApplyGuidedScene: (scene: GuidedScene, pose: SilhouetteDefinition['variant']) => void;
   onOpenPlans: () => void;
   coachingKey: string;
   checkPose: () => Promise<NormalizedPose | null | undefined>;
   stopPoseCheck: () => void;
   foodComposition: FoodComposition | null;
+  detectedFoodAngle?: FoodAngle;
   onFoodComposition: (value: FoodComposition) => void;
   cameraReady: boolean;
   cameraError: string;
@@ -155,6 +160,7 @@ export function CameraControls(
     }).start();
   };
 
+  const [toolsExpanded, setToolsExpanded] = useState(true);
   const [panel, setPanel] =
     useState<
       | 'scenario'
@@ -173,6 +179,10 @@ export function CameraControls(
   const [favoritePoseIds, setFavoritePoseIds] = useState<string[]>([]);
   const [poseScene, setPoseScene] = useState<PoseSceneId | null>(null);
   const [poseGroup, setPoseGroup] = useState<SilhouettePoseGroup | null>(null);
+  const [guidedScene, setGuidedScene] = useState<GuidedScene | null>(() => guidedScenes.find(scene => scene.id === props.activeScenarioId) ?? null);
+  useEffect(() => {
+    setGuidedScene(guidedScenes.find(scene => scene.id === props.activeScenarioId) ?? null);
+  }, [props.activeScenarioId]);
   const [compositionCategory, setCompositionCategory] = useState<CompositionCategoryId>('all');
   const [recentPoseIds, setRecentPoseIds] = useState<string[]>([]);
   useEffect(() => {Promise.all([AsyncStorage.getItem(FAVORITE_POSES_KEY), AsyncStorage.getItem(RECENT_POSES_KEY)]).then(([favorites, recent]) => {try {if (favorites) setFavoritePoseIds(JSON.parse(favorites));} catch {} try {if (recent) setRecentPoseIds(JSON.parse(recent));} catch {}}).catch(() => undefined);}, []);
@@ -301,6 +311,7 @@ export function CameraControls(
       </View>}
 
       <View
+        onLayout={event => props.onDockHeight(event.nativeEvent.layout.height)}
         style={[
           styles.dock,
           {
@@ -311,7 +322,13 @@ export function CameraControls(
               ),
           },
         ]}>
-        <View pointerEvents="none" style={styles.dockHandle} />
+        <Pressable accessibilityRole="button" accessibilityState={{expanded: toolsExpanded}}
+          accessibilityLabel={toolsExpanded ? '收合工具面板' : '展開工具面板'}
+          style={styles.toolToggle} hitSlop={{top: 8, bottom: 8}}
+          onPress={() => {setToolsExpanded(value => !value); setPanel(null);}}>
+          {toolsExpanded ? <ChevronDown size={18} color={colors.textSecondary} /> : <ChevronUp size={18} color={colors.textSecondary} />}
+        </Pressable>
+        {toolsExpanded && <>
         {panel && <ScrollView nestedScrollEnabled style={{maxHeight: windowHeight * .42}}>
         {panel === 'coaching' && <ScrollView style={{maxHeight: 260}}>
           {(() => {const current = poseCatalog.find(item => item.id === props.template.silhouette.variant);
@@ -707,6 +724,16 @@ export function CameraControls(
               ),
             )}
           </ScrollView>
+          <CompositionPoseSuggestions templateId={props.template.id} onSelect={props.onSelectPose} />
+          <ScrollView horizontal contentContainerStyle={styles.categoryTabs}>
+            {guidedScenes.map(scene => <View key={scene.id}>{button(scene.title, () => setGuidedScene(guidedScene?.id === scene.id ? null : scene), guidedScene?.id === scene.id)}</View>)}
+          </ScrollView>
+          {guidedScene && <View>
+            <Text style={{color: colors.textSecondary, paddingHorizontal: 12}}>{guidedScene.hint}</Text>
+            <ScrollView horizontal contentContainerStyle={styles.categoryTabs}>
+              {guidedSceneOptions(guidedScene).map(pose => <View key={pose.id}>{button(pose.name, () => props.onApplyGuidedScene(guidedScene, pose.id), false)}</View>)}
+            </ScrollView>
+          </View>}
           </View>
         )}
 
@@ -761,7 +788,7 @@ export function CameraControls(
               )}
             </ScrollView>
 
-            {silhouetteCategory === '美食' && <FoodCompositionPicker value={props.foodComposition} onChange={props.onFoodComposition} />}
+            {silhouetteCategory === '美食' && <FoodCompositionPicker value={props.foodComposition} detectedAngle={props.detectedFoodAngle} onChange={props.onFoodComposition} />}
             {groups.length > 0 && <ScrollView horizontal contentContainerStyle={styles.categoryTabs}>
               <View>{button('全部姿態', () => setPoseGroup(null), !poseGroup)}</View>
               {groups.map(group => <View key={group}>{button(group, () => setPoseGroup(group), poseGroup === group)}</View>)}
@@ -1029,7 +1056,7 @@ export function CameraControls(
 
         </ScrollView>
 
-        <View style={styles.settings}>
+        <View style={styles.quickTools}>
           {button(props.silhouetteLocked ? '調整輪廓' : '完成調整', () => {setPanel(null); props.onToggleSilhouetteLock();}, !props.silhouetteLocked, !props.silhouetteVisible || props.isCapturing)}
           {button('姿勢教學', () => setPanel(panel === 'coaching' ? null : 'coaching'), panel === 'coaching', props.isCapturing || !props.silhouetteVisible)}
           {!props.silhouetteLocked && <>
@@ -1048,32 +1075,32 @@ export function CameraControls(
                 accessibilityState={{selected: props.ultraWideActive, disabled: !props.cameraReady || props.isCapturing}}
                 disabled={!props.cameraReady || props.isCapturing}
                 onPress={props.onToggleUltraWide}
-                style={styles.zoomPreset}>
+                style={[styles.zoomPreset, props.ultraWideActive && styles.zoomSelected]}>
                 <Text style={[styles.zoomPresetText, props.ultraWideActive && styles.zoomPresetTextActive]}>{props.ultraWideLabel ?? '超廣角'}</Text>
               </Pressable>
-              <Text style={styles.zoomSeparator}>•••</Text>
             </>
           )}
-          {props.zoomOptions.map((zoom, index) => {
+          {props.zoomOptions.map((zoom) => {
             const displayedZoom = zoom * props.zoomDisplayFactor;
             const label = Number.isInteger(displayedZoom) ? displayedZoom.toFixed(0) : displayedZoom.toFixed(1);
             const selected = Math.abs(props.zoomLevel - zoom) < 0.08;
             return (
               <React.Fragment key={`zoom-${zoom}`}>
-                {index > 0 && <Text style={styles.zoomSeparator}>•••</Text>}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`${label} 倍`}
                   accessibilityState={{selected, disabled: !props.cameraReady || props.isCapturing}}
                   disabled={!props.cameraReady || props.isCapturing}
                   onPress={() => props.onZoom(zoom)}
-                  style={styles.zoomPreset}>
+                  style={[styles.zoomPreset, selected && styles.zoomSelected]}>
                   <Text style={[styles.zoomPresetText, selected && styles.zoomPresetTextActive]}>{displayedZoom < 1 ? `${label}×` : label}</Text>
                 </Pressable>
               </React.Fragment>
             );
           })}
         </View>
+
+        </>}
 
         {/* 快門 */}
         <View
@@ -1142,22 +1169,21 @@ const styles =
       right: 0,
 
       backgroundColor:
-        'rgba(15,19,23,0.98)',
+        '#111316',
 
-      paddingTop: 10,
+      paddingTop: 0,
 
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
+      borderTopLeftRadius: 22,
+      borderTopRightRadius: 22,
 
       borderTopWidth: 1,
-      borderColor: 'rgba(215,185,120,0.18)',
+      borderColor: colors.borderStrong,
       shadowColor: '#000',
       shadowOpacity: .6,
       shadowRadius: 20,
       elevation: 22,
     },
 
-    dockHandle: {alignSelf: 'center', width: 34, height: 3, marginBottom: 3, borderRadius: 2, backgroundColor: 'rgba(215,185,120,0.45)'},
 
     hint: {
       position: 'absolute',
@@ -1214,16 +1240,19 @@ const styles =
       fontWeight: '700',
     },
 
+    toolToggle: {alignSelf: 'center', minWidth: 52, minHeight: 28, alignItems: 'center', justifyContent: 'center'},
+    quickTools: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingHorizontal: 8, paddingBottom: 4},
+
     tabs: {
       flexDirection: 'row',
       paddingHorizontal: 8,
-      paddingVertical: 6,
+      paddingVertical: 2,
       gap: 2,
     },
 
     tab: {
       width: 58,
-      height: 54,
+      height: 46,
       alignItems: 'center',
       justifyContent: 'center',
       gap: 3,
@@ -1257,16 +1286,17 @@ const styles =
       alignItems: 'center',
       justifyContent: 'center',
       alignSelf: 'center',
-      paddingHorizontal: 14,
-      paddingVertical: 5,
-      borderRadius: 18,
-      backgroundColor: 'rgba(0,0,0,.48)',
+      gap: 3,
+      paddingHorizontal: 4,
+      paddingVertical: 3,
+      borderRadius: 21,
+      backgroundColor: '#202327',
     },
 
-    zoomPreset: {minWidth: 29, minHeight: 26, alignItems: 'center', justifyContent: 'center'},
+    zoomPreset: {minWidth: 39, minHeight: 34, borderRadius: 17, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center'},
     zoomPresetText: {color: '#FFFFFF', fontSize: 13, fontWeight: '600', textShadowColor: 'rgba(0,0,0,.85)', textShadowRadius: 3},
-    zoomPresetTextActive: {color: '#FFD43B', fontWeight: '800'},
-    zoomSeparator: {color: 'rgba(255,255,255,.48)', fontSize: 8, letterSpacing: 3, marginHorizontal: 4},
+    zoomSelected: {backgroundColor: '#E8CC94'},
+    zoomPresetTextActive: {color: '#212019', fontWeight: '800', textShadowRadius: 0},
 
     choices: {
       flexDirection: 'row',

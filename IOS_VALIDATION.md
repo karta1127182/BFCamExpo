@@ -1,6 +1,16 @@
 # iOS 功能同步與驗收
 
-更新：2026-11-17。功能編號對照見 [FEATURE_CATALOG.md](FEATURE_CATALOG.md)。
+更新：2026-12-02。對照本機 BFCam 1.1.4（`64f632c`），沿用 Expo SDK 58。功能編號見 [FEATURE_CATALOG.md](FEATURE_CATALOG.md)。
+
+## 2026-12-02 驗證
+
+- TypeScript、46 項 Node 測試、iOS Hermes／圖片匯出、Expo iOS 權限設定檢查與變更的 Swift 檔案語法解析通過。
+- 使用獨立暫存工作目錄執行 `expo prebuild --platform ios --no-install` 成功。產生的 Xcode 專案與 Info.plist 通過語法檢查，並確認 BFCamPoseDetector、ExpoCamera、ExpoMediaLibrary 皆可被 Expo autolinking 解析。
+- Xcode 26.6（17F113）、iOS 26.5 正式平台（23F77）及 CocoaPods 1.16.2 已就緒。CocoaPods 安裝了 151 個 Pods。
+- 修正 ML Kit 人臉匯入、姿勢結果與座標型別，以及 Expo 相機與影片儲存的錯誤回傳。iPhone arm64 Release 原生編譯通過，產出含 Hermes bundle 的未簽署 `BFCamExpo.app`。IPA 簽署與 iPhone 真機驗收仍待完成。
+- macOS 更新至 27.2.1 後，Xcode 27.2（27B52）及 CocoaPods 1.16.2 已可正常使用。重新安裝 Pods 後，iPhone arm64 Release 再次編譯成功，已確認 iOS 27.2.1 iPhone 的開發者模式和開發支援服務可用。Xcode 自動開發簽署完成，已用 USB 安裝到 iPhone。簽章驗證通過，描述檔有效、包含該 iPhone，且 App 識別權限一致。相機畫面改版後重新簽署並安裝，已確認 iPhone 可啟動。新版錄影預設 1080p，可切換為 720p。兩種解析度的實拍檔案仍待驗收。
+- 真機需驗收前後鏡頭和取景比例、麥克風允許／拒絕、錄影中切換引導、背景中斷與儲存重試、CoreMotion 角度及骨架對齊。另需驗收 720p MP4 的畫面方向與音軌，以及完整或限定照片權限下的儲存位置。無法封裝為 MP4 時直接儲存 MOV，只有新增照片權限時存入系統圖庫。
+- 下方是 2026-11-17 的歷史紀錄。
 
 ## 已落地的程式
 

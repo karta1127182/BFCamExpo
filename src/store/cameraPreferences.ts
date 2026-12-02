@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {filters} from '../filters';
+import {guidedScenes} from '../scenarios/guidedCapture';
 import {scenarioPresets} from '../scenarios';
 import {poseCatalog} from '../silhouettes/catalog';
 import {compositionTemplates} from '../templates';
@@ -8,7 +9,10 @@ import {normalizeFoodComposition, type FoodComposition} from '../utils/foodCompo
 
 export const CAMERA_PREFERENCES_KEY = '@bfcam/camera-preferences/v1';
 
+export type RecordingResolution = '720p' | '1080p';
+
 export type CameraPreferences = {
+  recordingResolution: RecordingResolution;
   foodComposition?: FoodComposition | null;
   version: 1;
   templateId: string;
@@ -24,6 +28,7 @@ export type CameraPreferences = {
 
 export const defaultCameraPreferences: CameraPreferences = {
   version: 1,
+  recordingResolution: '1080p',
   templateId: compositionTemplates[0].id,
   pose: compositionTemplates[0].silhouette.variant,
   filterName: filters[0].name,
@@ -46,9 +51,11 @@ export function parseCameraPreferences(value: unknown): CameraPreferences {
   const template = compositionTemplates.find(item => item.id === input.templateId);
   const selectedPose = poseCatalog.find(item => item.id === input.pose);
   const filter = filters.find(item => item.name === input.filterName);
-  const scenario = scenarioPresets.find(item => item.id === input.activeScenarioId);
+  const scenario = scenarioPresets.find(item => item.id === input.activeScenarioId)
+    ?? guidedScenes.find(item => item.id === input.activeScenarioId);
   return {
     version: 1,
+    recordingResolution: input.recordingResolution === '720p' ? '720p' : defaultCameraPreferences.recordingResolution,
     templateId: template?.id ?? defaultCameraPreferences.templateId,
     pose: selectedPose?.id ?? template?.silhouette.variant ?? defaultCameraPreferences.pose,
     filterName: filter?.name ?? defaultCameraPreferences.filterName,

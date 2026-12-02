@@ -85,6 +85,12 @@ export function classifyScene(labels: SceneLabel[], objects: SceneObjectBox[] = 
     }
     return {scene: 'landscape', confidence: landscape, templateId: 'rule-of-thirds', pose: 'mountain-view', hint: '已辨識開闊風景：將主要景物安排在三分線附近。'};
   }
+  const objectLabels = objects.filter(box => box.width * box.height >= .06)
+    .flatMap(box => box.labels.filter(label => label.confidence >= .8));
+  if (objectLabels.length) {
+    const fallback = classifyScene(objectLabels);
+    if (fallback.scene !== 'unknown') return {...fallback, objects};
+  }
   return {scene: 'unknown', confidence: Math.max(food, landscape), hint: '尚未辨識拍攝主題，請靠近主體或改用手動構圖。'};
 }
 

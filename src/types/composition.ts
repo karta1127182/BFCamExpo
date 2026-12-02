@@ -36,6 +36,7 @@ export type SilhouetteDefinition = {
   variant: ReferencePoseId
     | 'full-body' | 'half-body' | 'bust' | 'headshot' | 'side' | 'hand-on-hip' | 'looking-back' | 'sitting'
     | 'walking' | 'arms-crossed' | 'waving' | 'kneeling' | 'selfie' | 'street-coat'
+    | 'male-wall-shoulder' | 'female-wall-shoulder' | 'male-stair-step' | 'female-stair-step'
     | 'male-suit' | 'male-pocket' | 'male-lean' | 'female-dress' | 'female-cross-leg' | 'female-street-side'
     | 'couple-side-by-side' | 'couple-staggered' | 'couple-facing' | 'couple-sit-stand' | 'couple-holding-hands'
     | 'food-plate' | 'coffee-dessert' | 'table-setting'

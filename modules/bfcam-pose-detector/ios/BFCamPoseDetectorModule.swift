@@ -2,7 +2,6 @@ import MLKitObjectDetection
 import MLKitObjectDetectionCommon
 import ExpoModulesCore
 import MLKitFaceDetection
-import MLKitFaceDetectionCommon
 import MLKitImageLabeling
 import MLKitImageLabelingCommon
 import MLKitPoseDetection
@@ -54,6 +53,15 @@ public class BFCamPoseDetectorModule: Module {
     labelClient=labeler;return labeler
   }
 
+  private func readGravity() -> CMAcceleration? {
+    guard motion.isDeviceMotionAvailable else { return nil }
+    if !motion.isDeviceMotionActive {
+      motion.deviceMotionUpdateInterval = 0.2
+      motion.startDeviceMotionUpdates()
+    }
+    return motion.deviceMotion?.gravity
+  }
+
   public func definition() -> ModuleDefinition {
     Name("BFCamPoseDetector")
     #if BFCAM_CLOSED_TESTING
@@ -81,20 +89,19 @@ public class BFCamPoseDetectorModule: Module {
       }
     }
 
+    AsyncFunction("prepareVideoForPhotos") { (uri: String, promise: Promise) in BFCamRuntime.prepareVideoForPhotos(uri, promise: promise) }
+    AsyncFunction("saveVideoToAlbum") { (uri: String, promise: Promise) in BFCamRuntime.saveVideoToAlbum(uri, promise: promise) }
     AsyncFunction("prepareImage") { (uri: String, promise: Promise) in BFCamRuntime.prepareImage(uri, promise: promise) }
     AsyncFunction("copyMetadata") { (source: String, destination: String, location: Bool) in try BFCamRuntime.copyMetadata(source, destination, location: location) }
     AsyncFunction("beginExport") { (title: String) in BFCamRuntime.beginExport(title) }.runOnQueue(.main)
     AsyncFunction("endExport") { BFCamRuntime.endExport(); return true }.runOnQueue(.main)
     AsyncFunction("levelAngle") { () -> Double? in
-      guard self.motion.isDeviceMotionAvailable else { return nil }
-      if !self.motion.isDeviceMotionActive {
-        self.motion.deviceMotionUpdateInterval = 0.2
-        self.motion.startDeviceMotionUpdates()
-      }
-      guard let gravity = self.motion.deviceMotion?.gravity,
-            hypot(gravity.x, gravity.y) > 0.15 else { return nil }
+      guard let gravity = self.readGravity(), hypot(gravity.x, gravity.y) > 0.15 else { return nil }
       // The app is portrait-only. Near-flat devices have no useful horizon.
       return atan2(gravity.x, -gravity.y) * 180.0 / .pi
+    }.runOnQueue(.main)
+    AsyncFunction("foodGravityZ") { () -> Double? in
+      self.readGravity().map { -$0.z }
     }.runOnQueue(.main)
     AsyncFunction("stopLevel") { self.motion.stopDeviceMotionUpdates(); return true }.runOnQueue(.main)
     OnDestroy { self.modelLock.lock();self.poseClient=nil;self.faceClient=nil;self.labelClient=nil;self.objectClient=nil;self.modelLock.unlock(); DispatchQueue.main.async { self.motion.stopDeviceMotionUpdates(); BFCamRuntime.endExport() } }
@@ -118,7 +125,7 @@ public class BFCamPoseDetectorModule: Module {
       let visionImage = VisionImage(image: image)
       visionImage.orientation = image.imageOrientation
 
-      detector.process(visionImage) { pose, error in
+      detector.process(visionImage) { poses, error in
         if let error {
           promise.reject(error)
           return
@@ -140,7 +147,7 @@ public class BFCamPoseDetectorModule: Module {
           ("rightAnkle", .rightAnkle)
         ]
         let landmarks = definitions.compactMap { name, type -> [String: Any]? in
-          guard let point = pose?.landmark(ofType: type) else {
+          guard let point = poses?.first?.landmark(ofType: type) else {
             return nil
           }
 
@@ -198,11 +205,11 @@ public class BFCamPoseDetectorModule: Module {
           ("NOSE_BRIDGE", .noseBridge), ("NOSE_BOTTOM", .noseBottom)
         ]
         let outputFaces = (faces ?? []).map { face -> [String: Any] in
-          let landmarks = Dictionary(uniqueKeysWithValues: landmarkTypes.compactMap { name, type in
+          let landmarks = Dictionary<String, [String: CGFloat]>(uniqueKeysWithValues: landmarkTypes.compactMap { name, type in
             guard let point = face.landmark(ofType: type)?.position else { return nil }
             return (name, ["x": point.x, "y": point.y])
           })
-          let contours = Dictionary(uniqueKeysWithValues: contourTypes.compactMap { name, type in
+          let contours = Dictionary<String, [[String: CGFloat]]>(uniqueKeysWithValues: contourTypes.compactMap { name, type in
             guard let points = face.contour(ofType: type)?.points, !points.isEmpty else { return nil }
             return (name, points.map { ["x": $0.x, "y": $0.y] })
           })

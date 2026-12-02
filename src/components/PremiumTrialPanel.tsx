@@ -4,16 +4,17 @@ import {Modal, ScrollView, StyleSheet} from 'react-native';
 import {closedTesting} from '../store/testingAccess';
 import {colors} from '../theme';
 import type {useStoreBilling} from '../hooks/useStoreBilling';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {SafeAreaProvider, SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 
 type Props = {billing: ReturnType<typeof useStoreBilling>; remaining: number; status: 'loading' | 'ready' | 'error'; visible: boolean; topInset?: boolean; bannerVisible?: boolean; onOpen: () => void; onClose: () => void; onRetry: () => void};
 export function PremiumTrialPanel({remaining, status, visible, topInset, bannerVisible = true, billing, onOpen, onClose, onRetry}: Props) {
   const insets = useSafeAreaInsets();
   const label = closedTesting ? '測試期間 Pro 免費開放 · 不限張數' : billing.access.active ? (billing.access.trial ? 'Pro 訂閱試用中' : 'Pro 已啟用') : status === 'loading' ? '正在讀取免費體驗…' : status === 'error' ? '體驗紀錄異常，請重新讀取' : `Pro 免費體驗剩餘 ${remaining} / 20 張`;
   return <>
-    {bannerVisible && <Pressable accessibilityRole="button" onPress={onOpen} style={[styles.banner, topInset && {paddingTop: insets.top + 9}]}><Text style={styles.bannerText}>{label} · 查看方案</Text></Pressable>}
+    {bannerVisible && <Pressable accessibilityRole="button" onPress={onOpen} style={[styles.banner, topInset && {paddingTop: insets.top + 9, paddingLeft: insets.left + 16, paddingRight: insets.right + 16}]}><Text style={styles.bannerText}>{label} · 查看方案</Text></Pressable>}
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={[styles.backdrop, {paddingTop: Math.max(48, insets.top), paddingBottom: Math.max(48, insets.bottom), paddingLeft: Math.max(20, insets.left), paddingRight: Math.max(20, insets.right)}]}><ScrollView contentContainerStyle={styles.sheet}>
+      <SafeAreaProvider>
+        <SafeAreaView edges={{top: 'maximum', bottom: 'maximum', left: 'maximum', right: 'maximum'}} style={styles.backdrop}><ScrollView contentContainerStyle={styles.sheet}>
         <Text style={styles.title}>BFCam-男友相機 Pro</Text>
         <Text style={styles.text}>智慧構圖＋一鍵美顏</Text>
         <Text style={styles.text}>{label}</Text>
@@ -50,7 +51,9 @@ export function PremiumTrialPanel({remaining, status, visible, topInset, bannerV
         <Text style={styles.detail}>免費體驗用完或訂閱到期後，仍可使用基本拍照與手動修圖；已儲存的照片不受影響。</Text>
         {status === 'error' && <Pressable accessibilityRole="button" onPress={onRetry} style={styles.button}><Text style={styles.text}>重新讀取體驗紀錄</Text></Pressable>}
         <Pressable accessibilityRole="button" onPress={onClose} style={styles.button}><Text style={styles.text}>返回拍照</Text></Pressable>
-      </ScrollView></View>
+      </ScrollView>
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   </>;
 }

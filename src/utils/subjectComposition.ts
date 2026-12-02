@@ -1,8 +1,9 @@
 import {calculateSmartSilhouette, normalizeFaceBounds, recommendFaceCompositions, type CompositionRecommendation, type FaceBounds, type SmartSilhouetteBounds} from './compositionRecommender';
-import {chooseSceneComposition, chooseSceneSilhouette, type SceneKind} from './sceneComposition';
+import {chooseSceneComposition, chooseSceneSilhouette, classifyScene, type SceneKind} from './sceneComposition';
 import type {ImageLabel, NormalizedPose, SceneObject} from './poseDetection';
 import {compositionTemplates} from '../templates';
-import {chooseHumanOutline} from './humanOutline';
+import {classifyHumanPosture} from './humanOutline';
+import {recommendSkeletonComposition, recommendLineComposition, type GrayImage, type GeometryDecision} from './geometryComposition';
 
 type Box = {x: number; y: number; width: number; height: number};
 export type CompositionTarget = {
@@ -43,12 +44,13 @@ export function findPet(objects: SceneObject[], faces: Box[]) {
   return pets.sort((a, b) => b.object.width * b.object.height * b.label.confidence - a.object.width * a.object.height * a.label.confidence)[0];
 }
 
-/** Background labels choose the composition. Person position is intentionally not an input. */
-export function buildCompositionTarget(labels: ImageLabel[]): CompositionTarget {
-  const decision = chooseSceneComposition(labels, 0);
-  const templateIndex = decision.scene === 'unknown' ? 1 : decision.templateIndex;
+/** Geometry owns the target; labels provide only a fallback when geometry is unavailable. */
+export function buildCompositionTarget(labels: ImageLabel[], geometry?: GeometryDecision | null): CompositionTarget {
+  const scene = chooseSceneComposition(labels, 0);
+  const decision = geometry ?? scene;
+  const templateIndex = geometry ? geometry.templateIndex : scene.scene === 'unknown' ? 1 : scene.templateIndex;
   const anchor = compositionTemplates[templateIndex].silhouette;
-  return {scene: decision.scene, templateIndex, x: anchor.x, y: anchor.y, title: decision.title, reason: decision.reason};
+  return {scene: scene.scene, templateIndex, x: anchor.x, y: anchor.y, title: decision.title, reason: decision.reason};
 }
 
 /** Faces and pose choose only the person outline and its measured size. */
@@ -74,33 +76,51 @@ export function placeOutlineAtTarget(subject: SubjectAnalysis, target: Compositi
 export function buildSubjectRecommendations(input: {
   faces: FaceBounds[]; width: number; height: number; pose: NormalizedPose | null;
   labels: ImageLabel[]; objects: SceneObject[]; mirrored: boolean;
+  geometryImage?: GrayImage | null;
 }): CompositionRecommendation[] {
   const {faces, width, height, pose, labels, mirrored} = input;
   const objects = input.objects.map(object => ({...object, x: mirrored ? 1 - object.x - object.width : object.x}));
+  const sceneLabels = classifyScene(labels, 0) === 'unknown' ? [
+    ...labels,
+    ...objects.filter(object => object.width * object.height >= .06)
+      .flatMap(object => object.labels.filter(label => label.confidence >= .8)),
+  ] : labels;
   const normalizedFaces = normalizeFaceBounds(faces, width, height).map(face => ({...face, x: mirrored ? 1 - face.x - face.width : face.x}));
   const pet = findPet(objects, normalizedFaces);
-  const compositionTarget = buildCompositionTarget(labels);
   const subject = analyzeSubject({faces, width, height, pose, mirrored});
+  const skeletonDecision = faces.length <= 1 ? recommendSkeletonComposition(pose, width, height, mirrored) : null;
+  const personHint = labels.some(label => /^(person|people|man|woman|boy|girl)$/i.test(label.text) && label.confidence >= .7);
+  const lineDecision = !subject && !personHint && input.geometryImage ? recommendLineComposition(input.geometryImage) : null;
+  const personDecision: GeometryDecision = skeletonDecision ?? {templateIndex: 1, title: '人物・基本置中',
+    reason: faces.length > 1 ? '多人畫面先以置中保留合照空間，單人骨架無法代表所有人的動作。' : '骨架資訊不足，先提供人物置中建議，請讓肩膀、髖部與肢體清楚入鏡。'};
+  const compositionTarget = buildCompositionTarget(sceneLabels, subject || personHint ? personDecision : lineDecision);
   if (subject) {
-    const outline = chooseHumanOutline({pose, width, height, personCount: subject.personCount, labels});
-    if (outline) subject.pose = outline.id;
+    if (subject.personCount === 1 && classifyHumanPosture(pose, width, height) === 'sitting') subject.pose = 'sitting';
   }
   let recommendations = recommendFaceCompositions(faces, width, height, pose, mirrored);
   const personCount = subject?.personCount ?? 0;
-  if (!personCount && pet) {
+  if (!personCount && !personHint && pet) {
     const cat = /\bcat\b/i.test(pet.label.text);
     const box = pet.object;
     const scale = Math.min(1, .65 / box.height, .72 / box.width);
     recommendations = [{templateIndex: 0, pose: cat ? (box.width / box.height > 1.5 ? 'cat-resting' : 'cat') : 'dog',
-      title: cat ? '貓咪三分法' : '狗狗三分法', reason: '已依寵物範圍調整輪廓；朝向仍請以實際姿勢確認。',
+      title: cat ? '貓咪三分法' : '狗狗三分法', reason: '請依構圖參考線調整取景',
       silhouette: {x: Math.min(2 / 3, 1 - box.width * scale / 2 - .03), y: Math.max(box.height * scale / 2 + .03, Math.min(1 - box.height * scale / 2 - .03, box.y + box.height / 2)), width: box.width * scale, height: box.height * scale}}];
   }
   if (!recommendations.length) {
-    const scene = chooseSceneComposition(labels, 0);
-    if (scene.scene === 'unknown') return [];
-    if (scene.scene === 'pet' && !labels.some(label => /\b(cat|dog)\b/i.test(label.text) && label.confidence >= .65)) return [];
-    recommendations = [{templateIndex: scene.templateIndex, pose: chooseSceneSilhouette(scene.scene, labels), title: scene.title, reason: scene.reason}];
+    if (lineDecision) {
+      recommendations = [{...lineDecision, pose: chooseSceneSilhouette(compositionTarget.scene, labels), showSilhouette: false}];
+    } else if (personHint) {
+      recommendations = [{...personDecision, pose: 'full-body', showSilhouette: false}];
+    } else {
+      const scene = chooseSceneComposition(sceneLabels, 0);
+      if (scene.scene === 'unknown' && !input.geometryImage) return [];
+      if (scene.scene === 'pet' && !sceneLabels.some(label => /\b(cat|dog)\b/i.test(label.text) && label.confidence >= .65)) return [];
+      recommendations = [{templateIndex: scene.templateIndex, pose: chooseSceneSilhouette(scene.scene, sceneLabels), title: scene.title, showSilhouette: false,
+        reason: '未取得明確主線條，暫依場景提供基本建議。' + scene.reason}];
+    }
   }
+  if (!subject && lineDecision) recommendations = [{...recommendations[0], ...lineDecision, showSilhouette: false}];
   const personBounds = subject?.bounds;
   recommendations = recommendations.map((item, index) => {
     if (!subject) return item;
@@ -112,10 +132,10 @@ export function buildSubjectRecommendations(input: {
       templateIndex: target.templateIndex,
       pose: subject.pose,
       silhouette: placeOutlineAtTarget(subject, target),
-      title: index === 0 ? `${target.title}・人物輪廓` : item.title,
-      reason: index === 0 ? `${target.reason} 人物輪廓依偵測到的身形縮放，請移動到構圖目標。` : item.reason};
+      title: index === 0 ? target.title : item.title,
+      reason: index === 0 ? target.reason : item.reason};
   });
-  if (personCount === 1 && pet && personBounds && !subject?.pose.startsWith('ref-')) {
+  if (personCount === 1 && pet && personBounds) {
     const person = asRect(personBounds); const animal = pet.object;
     const left = Math.min(person.x, animal.x); const right = Math.max(person.x + person.width, animal.x + animal.width);
     const top = Math.min(person.y, animal.y); const bottom = Math.max(person.y + person.height, animal.y + animal.height);
@@ -134,13 +154,13 @@ export function buildSubjectRecommendations(input: {
           height: compositeHeight,
         },
         title: cat ? '人物與貓咪合照' : '人物與狗狗合照',
-        reason: '人物靠左、寵物靠右，依輪廓安排站位並保留完整身形。',
+        reason: '請依構圖參考線調整取景',
       };
     });
   }
   const subjectRegions: Box[] = [...(personBounds ? [asRect(personBounds)] : []), ...(pet ? [pet.object] : [])];
   const obstacles = objects.filter(object => object.width * object.height < .75
-    && !subjectRegions.some(subject => overlapArea(object, subject) / Math.max(.001, Math.min(object.width * object.height, subject.width * subject.height)) > .45)
+    && !subjectRegions.some(region => overlapArea(object, region) / Math.max(.001, Math.min(object.width * object.height, region.width * region.height)) > .45)
     && !normalizedFaces.some(face => overlapArea(object, face) / Math.max(.001, face.width * face.height) > .5));
   return recommendations.map(item => {
     if (!item.silhouette) return item;

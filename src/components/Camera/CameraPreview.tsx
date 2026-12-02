@@ -1,13 +1,16 @@
 import {Text, View} from '../../i18n/components';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {StyleSheet} from 'react-native';
-import {CameraView, type CameraType} from 'expo-camera';
+import {CameraView, type CameraType, type VideoQuality} from 'expo-camera';
 import {Gesture, GestureDetector, type GestureType} from 'react-native-gesture-handler';
 import {runOnJS, useAnimatedReaction, type SharedValue} from 'react-native-reanimated';
 import {fallbackCameraCapabilities, parseCameraCapabilities, type BFCamCamera, type CameraCapabilities} from '../../utils/cameraCapabilities';
 
 export type ZoomCapabilities = CameraCapabilities;
 type Props = {
+  mode?: 'picture' | 'video';
+  mute?: boolean;
+  videoQuality?: VideoQuality;
   cameraRef: React.RefObject<CameraView | null>;
   onConfigured: () => void;
   onStopped: () => void;
@@ -21,7 +24,7 @@ type Props = {
   isActive: boolean;
 };
 
-export function CameraPreview({cameraRef, onConfigured, onStopped, onError, onZoomCapabilities, position, selectedLens, pinchGesture, torchEnabled, zoom, isActive}: Props) {
+export function CameraPreview({cameraRef, onConfigured, onStopped, onError, onZoomCapabilities, position, selectedLens, pinchGesture, torchEnabled, zoom, isActive, mode = 'picture', mute = false, videoQuality}: Props) {
   const [cameraStarted, setCameraStarted] = useState(false);
   const [capabilities, setCapabilities] = useState(fallbackCameraCapabilities);
   const [expoZoom, setExpoZoom] = useState(0);
@@ -170,10 +173,10 @@ export function CameraPreview({cameraRef, onConfigured, onStopped, onError, onZo
   return <GestureDetector gesture={cameraGesture}>
     <View style={styles.fill} onLayout={event => {layout.current = event.nativeEvent.layout;}}>
       {isActive && <CameraView ref={cameraRef} style={styles.fill} facing={position} selectedLens={selectedLens}
-        mode="picture" animateShutter={false} autofocus="on" mirror={position === 'front'}
+        mode={mode} mute={mute} videoQuality={videoQuality} animateShutter={false} autofocus="on" mirror={position === 'front'}
         zoom={capabilities.nativeControls ? undefined : expoZoom}
         enableTorch={cameraStarted && position === 'back' && capabilities.hasFlash && torchEnabled}
-        flash={torchEnabled ? position === 'front' ? 'screen' : capabilities.hasFlash ? 'on' : 'off' : 'off'}
+        flash={mode === 'picture' && torchEnabled ? position === 'front' ? 'screen' : capabilities.hasFlash ? 'on' : 'off' : 'off'}
         onCameraReady={handleStarted}
         onMountError={event => {setCameraStarted(false); onError(new Error(event.message));}} />}
       {focusPoint && <View pointerEvents="none" style={[styles.focusRing, {left: focusPoint.x - 24, top: focusPoint.y - 24}]} />}

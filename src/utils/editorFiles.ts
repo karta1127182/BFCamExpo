@@ -6,6 +6,7 @@ type Runtime = {
  prepareImage(uri: string): Promise<PreparedImage>;
  copyMetadata(source: string, destination: string, location: boolean): Promise<boolean>;
  beginExport(title: string): Promise<boolean>; endExport(): Promise<boolean>;
+ foodGravityZ?(): Promise<number | null>;
  levelAngle(): Promise<number | null>; stopLevel?(): Promise<boolean>;
 };
 export const editorRuntime = requireOptionalNativeModule<Runtime>('BFCamPoseDetector');

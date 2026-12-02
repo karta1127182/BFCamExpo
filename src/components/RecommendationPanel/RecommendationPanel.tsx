@@ -2,11 +2,13 @@ import {Pressable, Text, View} from '../../i18n/components';
 import React from 'react';
 import {StyleSheet} from 'react-native';
 import type {CompositionRecommendation} from '../../utils/compositionRecommender';
+import {CompositionPoseSuggestions} from './CompositionPoseSuggestions';
+import type {SilhouetteDefinition} from '../../types/composition';
 import {colors, radii, typography} from '../../theme';
 
-type Props = {recommendations: CompositionRecommendation[]; onApply: (recommendation: CompositionRecommendation) => void; onDismiss: () => void};
+type Props = {personCount: number; templateId: string; onSelectPose: (pose: SilhouetteDefinition['variant']) => void; recommendations: CompositionRecommendation[]; onApply: (recommendation: CompositionRecommendation) => void; onDismiss: () => void};
 
-export function RecommendationPanel({recommendations, onApply, onDismiss}: Props) {
+export function RecommendationPanel({recommendations, onApply, onDismiss, personCount, templateId, onSelectPose}: Props) {
   if (!recommendations.length) return null;
   return <View style={styles.panel}>
     <View style={styles.header}><View><Text style={styles.eyebrow}>智慧構圖推薦</Text><Text accessibilityRole="header" style={styles.title}>最佳構圖已自動套用</Text></View><Pressable accessibilityRole="button" accessibilityLabel="關閉構圖推薦" hitSlop={7} onPress={onDismiss} style={styles.close}><Text style={styles.closeText}>×</Text></Pressable></View>
@@ -15,6 +17,7 @@ export function RecommendationPanel({recommendations, onApply, onDismiss}: Props
       <View style={styles.copy}><Text style={styles.optionTitle}>{recommendation.title}{index === 0 ? ' · 最適合' : ''}</Text><Text numberOfLines={2} style={styles.reason}>{recommendation.reason}</Text></View>
       <Text style={styles.apply}>{index === 0 ? '已套用' : '改用'}</Text>
     </Pressable>)}
+    <CompositionPoseSuggestions templateId={templateId} personCount={personCount} onSelect={onSelectPose} />
   </View>;
 }
 

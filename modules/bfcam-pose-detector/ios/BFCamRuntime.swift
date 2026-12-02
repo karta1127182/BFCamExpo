@@ -2,6 +2,7 @@ import ExpoModulesCore
 import Foundation
 import UIKit
 import Photos
+import AVFoundation
 import ImageIO
 import UniformTypeIdentifiers
 
@@ -16,6 +17,64 @@ enum BFCamRuntime {
     if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
   }
   static func url(_ path: String) -> URL { path.hasPrefix("file:") ? URL(string: path)! : URL(fileURLWithPath: path) }
+  static func prepareVideoForPhotos(_ uri: String, promise: Promise) {
+    guard let source = URL(string: uri), source.isFileURL,
+          let session = AVAssetExportSession(asset: AVURLAsset(url: source), presetName: AVAssetExportPresetPassthrough),
+          session.supportedFileTypes.contains(.mp4) else {
+      promise.resolve(nil)
+      return
+    }
+    let output = source.deletingLastPathComponent().appendingPathComponent("bfcam-video-\(UUID().uuidString).mp4")
+    session.outputURL = output
+    session.outputFileType = .mp4
+    session.exportAsynchronously {
+      if session.status == .completed {
+        promise.resolve(output.absoluteString)
+      } else {
+        try? FileManager.default.removeItem(at: output)
+        promise.resolve(nil)
+      }
+    }
+  }
+
+  static func saveVideoToAlbum(_ uri: String, promise: Promise) {
+    guard let file = URL(string: uri), file.isFileURL,
+          FileManager.default.fileExists(atPath: file.path) else {
+      promise.reject("VIDEO_MISSING", "找不到待儲存的影片")
+      return
+    }
+    var existingAlbum: PHAssetCollection?
+    PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil)
+      .enumerateObjects { collection, _, stop in
+        if collection.localizedTitle == "BFCam" {
+          existingAlbum = collection
+          stop.pointee = true
+        }
+      }
+    let album = existingAlbum
+    var addedVideo = false
+    PHPhotoLibrary.shared().performChanges {
+      let collection: PHAssetCollectionChangeRequest
+      if let album {
+        guard let update = PHAssetCollectionChangeRequest(for: album) else { return }
+        collection = update
+      } else {
+        collection = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: "BFCam")
+      }
+      let video = PHAssetCreationRequest.forAsset()
+      video.addResource(with: .video, fileURL: file, options: nil)
+      guard let placeholder = video.placeholderForCreatedAsset else { return }
+      collection.addAssets([placeholder] as NSArray)
+      addedVideo = true
+    } completionHandler: { success, error in
+      if success && addedVideo {
+        promise.resolve(true)
+      } else {
+        promise.reject(Exception(name: "VIDEO_SAVE_FAILED", description: "無法將影片儲存到 BFCam 相簿", code: "VIDEO_SAVE_FAILED").causedBy(error))
+      }
+    }
+  }
+
   static func prepareImage(_ uri: String, promise: Promise) {
     let finish: (Data?) -> Void = { data in
       guard let data, let image = UIImage(data: data) else { promise.reject("IMPORT_FAILED", "無法讀取照片"); return }
