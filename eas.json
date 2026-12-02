@@ -17,7 +17,19 @@
       }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "BFCAM_CLOSED_TESTING": "false"
+      }
+    },
+    "closedTesting": {
+      "extends": "preview",
+      "env": {
+        "BFCAM_CLOSED_TESTING": "true"
+      },
+      "android": {
+        "gradleCommand": ":app:assembleRelease -PbfcamClosedTesting=true"
+      }
     }
   }
 }

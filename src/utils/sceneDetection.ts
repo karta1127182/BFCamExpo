@@ -1,15 +1,20 @@
 import {requireOptionalNativeModule} from 'expo';
+import {analyzeScene} from './sceneAnalysis';
+import {compositionTemplates} from '../templates';
 import BFCamPoseDetector from '../../modules/bfcam-pose-detector';
 
 export type SceneLabel = {text: string; confidence: number};
 export type SceneObjectBox = {x: number; y: number; width: number; height: number; labels: SceneLabel[]};
-export type SmartScene = 'food' | 'landscape' | 'unknown';
+export type SmartScene = 'food' | 'landscape' | 'architecture' | 'pet' | 'product' | 'unknown';
 export type SceneDetectionCapability = 'full' | 'basic' | 'unavailable' | 'failed';
 export type SceneRecommendation = {
+  labels?: SceneLabel[];
+  imageWidth?: number;
+  imageHeight?: number;
   scene: SmartScene;
   confidence: number;
   templateId?: string;
-  pose?: 'food-plate' | 'coffee-dessert' | 'table-setting' | 'mountain-view' | 'city-skyline';
+  pose?: import('../types/composition').SilhouetteDefinition['variant'];
   hint: string;
   objects?: SceneObjectBox[];
   capability?: SceneDetectionCapability;
@@ -41,6 +46,12 @@ const bestConfidence = (labels: Map<string, number>, group: Set<string>) =>
   Math.max(0, ...[...group].map(key => labels.get(key) ?? 0));
 
 export function classifyScene(labels: SceneLabel[], objects: SceneObjectBox[] = []): SceneRecommendation {
+  const evidence = labels.filter(label => label.confidence >= .5);
+  const other = analyzeScene(evidence.map((label, index) => ({...label, index})), 0, null);
+  if (other.category === 'pet' || other.category === 'product' || other.category === 'architecture') {
+    const confidence = Math.max(0, ...evidence.map(label => label.confidence));
+    if (confidence >= .5) return {scene: other.category, confidence, templateId: compositionTemplates[other.templateIndex].id, pose: other.pose, hint: other.hint, objects};
+  }
   const normalized = new Map<string, number>();
   labels.forEach(label => {
     const key = label.text.trim().toLowerCase();
@@ -78,7 +89,7 @@ export function classifyScene(labels: SceneLabel[], objects: SceneObjectBox[] = 
 }
 
 export function assessFoodComposition(scene: SceneRecommendation): FoodCompositionAssessment {
-  const objects = scene.objects ?? [];
+  const objects = foodSceneObjects(scene.objects ?? []);
   if (!objects.length) return {status: 'adjust', hint: '正在定位餐點，請靠近主體並保持畫面穩定。'};
   if (objects.some(box => box.x < .03 || box.y < .03 || box.x + box.width > .97 || box.y + box.height > .97)) return {status: 'adjust', hint: '餐點太靠近畫面邊緣，請稍微移入安全框。'};
   const primary = [...objects].sort((a, b) => b.width * b.height - a.width * a.height)[0];
@@ -99,6 +110,10 @@ export function assessFoodComposition(scene: SceneRecommendation): FoodCompositi
   return distance <= target.tolerance ? {status: 'ready', hint: scene.templateId === 'golden-spiral' ? '主體已進入黃金螺旋焦點。' : '餐點已完整置於中央安全框。'} : {status: 'adjust', hint: scene.templateId === 'golden-spiral' ? '請將主體移向螺旋收束點。' : '請將餐點移向中央安全框。'};
 }
 
+export function foodSceneObjects(objects: SceneObjectBox[]): SceneObjectBox[] {
+  return objects.filter(box => !box.labels.length || box.labels.some(label => label.text.toLowerCase() === 'food' && label.confidence >= .45));
+}
+
 export async function detectSceneLabels(uri: string) {return BFCamPoseDetector.detectLabels(uri);}
 export async function detectScene(uri: string): Promise<SceneRecommendation> {
  const native = requireOptionalNativeModule<{detectObjects?: (uri: string) => Promise<SceneObjectBox[]>}>('BFCamPoseDetector');
@@ -106,6 +121,6 @@ export async function detectScene(uri: string): Promise<SceneRecommendation> {
   const [labels, objects] = await Promise.allSettled([detectSceneLabels(uri), native?.detectObjects?.(uri) ?? Promise.resolve(null)]);
   if (labels.status === 'rejected') return {...classifyScene([]), capability: 'failed'};
   const boxes=objects.status==='fulfilled' ? objects.value : null;
-  return {...classifyScene(labels.value.labels, boxes ?? []), capability: boxes ? 'full' : 'basic'};
+  return {...classifyScene(labels.value.labels, boxes ?? []), labels: labels.value.labels, imageWidth: labels.value.width, imageHeight: labels.value.height, capability: boxes ? 'full' : 'basic'};
  } catch {return {...classifyScene([]), capability: 'failed'};}
 }

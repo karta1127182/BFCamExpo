@@ -1,5 +1,6 @@
+import {Alert, Pressable, Text, View} from '../../i18n/components';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, Alert, AppState, BackHandler, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {ActivityIndicator, AppState, BackHandler, Modal, PanResponder, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {Canvas, Circle, ColorMatrix, FillType, Group, Image as SkiaImage, Line, Paint, RoundedRect, RuntimeShader, Skia, useImage} from '@shopify/react-native-skia';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Crop, EllipsisVertical, Redo2, SlidersHorizontal, Sparkles, Undo2, WandSparkles, type LucideIcon} from 'lucide-react-native';
@@ -14,11 +15,15 @@ import {appendEditorHistory, clampEditorPan, clampEditorZoom, zoomFromPinch} fro
 import {invertPerspectiveMatrix, perspectiveMatrix, projectPerspectivePoint} from '../../utils/perspective';
 import {saveEditorDraft, type EditorDraft, type EditorEditState, type EditorFaceValues} from '../../store/editorDraft';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {oneTapBeautyValues} from '../../utils/oneTapBeauty';
 
 const FAVORITE_FILTERS_KEY = '@bfcam/favorite-filters/v1';
 const RECENT_FILTERS_KEY = '@bfcam/recent-filters/v1';
 
 type Props = {
+  photoId: string;
+  usedSmartComposition: boolean;
+  requirePremiumAccess: (photoId?: string) => boolean;
   path: string;
   previewPath?: string;
   sourceWidth?: number;
@@ -64,7 +69,7 @@ function ReshapeLayerStack({uniforms, children}: {uniforms: ReturnType<typeof fa
   return <>{uniforms.reduceRight<React.ReactNode>((content, values, index) => Number(values.faceCount) > 0 || Number(values.manualWarpCount) > 0 ? <Group key={`reshape-pass-${index}`} layer={<Paint><RuntimeShader source={effect} uniforms={values} /></Paint>}>{content}</Group> : content, children)}</>;
 }
 
-export function EditorScreen({path, previewPath, sourceWidth, sourceHeight, saving, sharing, exportProgress, saveLabel, initialFilterIndex, initialFilterStrength, initialDraft, onCancel, onSave, onShare, onCancelExport}: Props) {
+export function EditorScreen({photoId, usedSmartComposition, requirePremiumAccess, path, previewPath, sourceWidth, sourceHeight, saving, sharing, exportProgress, saveLabel, initialFilterIndex, initialFilterStrength, initialDraft, onCancel, onSave, onShare, onCancelExport}: Props) {
   const insets = useSafeAreaInsets();
   const {width, height} = useWindowDimensions();
   const image = useImage(`file://${previewPath ?? path}`);
@@ -178,8 +183,10 @@ export function EditorScreen({path, previewPath, sourceWidth, sourceHeight, savi
     if (!previewMapping) return [];
     return [...edit.brushStrokes, ...(draftBrush ? [draftBrush] : [])].map(stroke => {
       const paths = BRUSH_FEATHER_LAYERS.map(layer => {
-        const pathValue = Skia.Path.Make();
-        addBrushDabs(pathValue, stroke.points, stroke.radius * layer.radius, previewMapping.scale, previewMapping.offsetX, previewMapping.offsetY);
+        const builder = Skia.PathBuilder.Make();
+        addBrushDabs(builder, stroke.points, stroke.radius * layer.radius, previewMapping.scale, previewMapping.offsetX, previewMapping.offsetY);
+        const pathValue = builder.detach();
+        builder.dispose();
         return pathValue;
       });
       const effectMatrix = stroke.tool === 'rosy' ? localizedRosyMatrix(matrix, stroke.strength) : localizedBrightnessMatrix(matrix, stroke.tool === 'whitening' ? stroke.strength * .72 : stroke.tool === 'teethWhitening' ? stroke.strength * .85 : stroke.tool === 'brightEyes' ? stroke.strength * .7 : stroke.tool === 'darkCircle' ? stroke.strength : 0);
@@ -197,7 +204,7 @@ export function EditorScreen({path, previewPath, sourceWidth, sourceHeight, savi
       const mask = skinMaskForFace(face);
       let clip: ReturnType<typeof Skia.RRectXY> | ReturnType<typeof Skia.Path.Make> = regionClip(face.bounds, .45);
       let ownedPath: ReturnType<typeof Skia.Path.Make> | null = null;
-      if (mask) {ownedPath = Skia.Path.Make(); ownedPath.setFillType(FillType.EvenOdd); ownedPath.addPoly(mapPoints(mask.outer), true); mask.exclusions.forEach(points => ownedPath?.addPoly(mapPoints(points), true)); clip = ownedPath;}
+      if (mask) {const builder = Skia.PathBuilder.Make(); builder.setFillType(FillType.EvenOdd); builder.addPoly(mapPoints(mask.outer), true); mask.exclusions.forEach(points => builder.addPoly(mapPoints(points), true)); ownedPath = builder.detach(); builder.dispose(); clip = ownedPath;}
       const underEyes = face.eyes.map(eye => regionClip({x: eye.x - face.bounds.width * .13, y: eye.y + face.bounds.height * .025, width: face.bounds.width * .26, height: face.bounds.height * .105}));
       const eyes = face.eyes.map(eye => regionClip({x: eye.x - face.bounds.width * .14, y: eye.y - face.bounds.height * .075, width: face.bounds.width * .28, height: face.bounds.height * .15}));
       const mouth = boundsForPoints([...(face.contours.UPPER_LIP_TOP ?? []), ...(face.contours.LOWER_LIP_BOTTOM ?? [])]);
@@ -248,16 +255,24 @@ export function EditorScreen({path, previewPath, sourceWidth, sourceHeight, savi
   const commit = useCallback((next: EditState) => {setUndoStack(stack => appendEditorHistory(stack, edit)); setRedoStack([]); setEdit(next);}, [edit]);
   const hasUnsavedChanges = edit !== initialState || exportQuality !== initialExportQuality || exportMaxDimension !== initialExportMaxDimension || preserveMetadata !== initialPreserveMetadata || includeLocation !== initialIncludeLocation;
   useEffect(() => {
-    if (!hasUnsavedChanges) return;
-    const timer = setTimeout(() => saveEditorDraft({version: 3, path, edit, exportQuality, exportMaxDimension, preserveMetadata, includeLocation, updatedAt: Date.now()}).catch(() => undefined), 350);
+    if (!hasUnsavedChanges || saving || sharing) return;
+    const timer = setTimeout(() => saveEditorDraft({version: 3, path, photoId, usedSmartComposition, edit, exportQuality, exportMaxDimension, preserveMetadata, includeLocation, updatedAt: Date.now()}).catch(() => undefined), 350);
     return () => clearTimeout(timer);
-  }, [edit, exportMaxDimension, exportQuality, hasUnsavedChanges, includeLocation, path, preserveMetadata]);
+  }, [edit, exportMaxDimension, exportQuality, hasUnsavedChanges, includeLocation, path, preserveMetadata, saving, sharing]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active' && hasUnsavedChanges) void saveEditorDraft({version:3,path,edit,exportQuality,exportMaxDimension,preserveMetadata,includeLocation,updatedAt:Date.now()}).catch(() => undefined);
+      if (state !== 'active' && hasUnsavedChanges) void saveEditorDraft({version:3,path,photoId,usedSmartComposition,edit,exportQuality,exportMaxDimension,preserveMetadata,includeLocation,updatedAt:Date.now()}).catch(() => undefined);
     });
     return () => subscription.remove();
   }, [path, edit, exportQuality, exportMaxDimension, preserveMetadata, includeLocation, hasUnsavedChanges]);
+  const submitExport = async (operation: 'save' | 'share') => {
+    if (saving || sharing) return;
+    try {
+      await saveEditorDraft({version:3,path,photoId,usedSmartComposition,edit,exportQuality,exportMaxDimension,preserveMetadata,includeLocation,updatedAt:Date.now()});
+      const options={quality:exportQuality,maxDimension:exportMaxDimension,preserveMetadata,includeLocation};
+      (operation === 'save' ? onSave : onShare)(matrix,geometry,retouchSettings,options);
+    } catch {Alert.alert('無法保存草稿','編輯仍保留在畫面，請釋放儲存空間後重試。');}
+  };
   const requestCancel = useCallback(() => {
     if (saving || sharing) return;
     if (!hasUnsavedChanges) {
@@ -344,14 +359,15 @@ export function EditorScreen({path, previewPath, sourceWidth, sourceHeight, savi
   };
   const oneTapRetouchValues = useCallback((scope: 'all' | 'selected', targetIndex = selectedFaceIndex, intensity = edit.beautyIntensity) => retouchFaces.reduce<Record<number, FaceRetouchValues>>((values, face, index) => {
     if (scope === 'selected' && index !== targetIndex) return values;
+    const base = oneTapBeautyValues('natural', {eyes: face.eyes.length === 2, mouth: Boolean(face.contours.UPPER_LIP_TOP?.length && face.contours.LOWER_LIP_BOTTOM?.length), detailedSkin: Boolean(skinMaskForFace(face))});
     values[index] = {
       ...(edit.retouchByFace[index] ?? initialRetouch),
-      smoothing: Math.min(1, .32 * intensity),
-      whitening: Math.min(1, .14 * intensity),
-      rosy: Math.min(1, .12 * intensity),
-      brightEyes: face.eyes.length === 2 ? Math.min(1, .16 * intensity) : 0,
-      teethWhitening: face.contours.UPPER_LIP_TOP?.length && face.contours.LOWER_LIP_BOTTOM?.length ? Math.min(1, .12 * intensity) : 0,
-      darkCircle: face.eyes.length === 2 ? Math.min(1, .2 * intensity) : 0,
+      smoothing: Math.min(1, base.smoothing * intensity),
+      whitening: Math.min(1, base.whitening * intensity),
+      rosy: Math.min(1, base.rosy * intensity),
+      brightEyes: Math.min(1, base.brightEyes * intensity),
+      teethWhitening: Math.min(1, base.teethWhitening * intensity),
+      darkCircle: Math.min(1, base.darkCircle * intensity),
     };
     return values;
   }, {}), [edit.beautyIntensity, edit.retouchByFace, retouchFaces, selectedFaceIndex]);
@@ -361,6 +377,7 @@ export function EditorScreen({path, previewPath, sourceWidth, sourceHeight, savi
   };
   const beginBeautyIntensity = (locationX: number) => {setUndoStack(stack => appendEditorHistory(stack, edit)); setRedoStack([]); updateBeautyIntensity(locationX);};
   const applyOneTapBeauty = () => {
+    if (!edit.oneTapEnabled && !requirePremiumAccess(photoId)) return;
     if (edit.oneTapEnabled) {commit({...edit, oneTapEnabled: false}); return;}
     if (!retouchFaces.length) return;
     commit({...edit, retouchByFace: oneTapRetouchValues(beautyScope), oneTapEnabled: true});
@@ -546,8 +563,8 @@ export function EditorScreen({path, previewPath, sourceWidth, sourceHeight, savi
       <View style={styles.headerCenter}><View style={styles.headerTitle}><Text style={styles.headerEyebrow}>BFCAM STUDIO</Text><Text style={styles.title}>編輯照片</Text></View><View style={styles.headerHistory}><Pressable accessibilityRole="button" accessibilityLabel="復原" disabled={!undoStack.length} onPress={undo} style={[styles.headerIcon, !undoStack.length && styles.disabled]}><Undo2 size={18} color={colors.text} /></Pressable><Pressable accessibilityRole="button" accessibilityLabel="重做" disabled={!redoStack.length} onPress={redo} style={[styles.headerIcon, !redoStack.length && styles.disabled]}><Redo2 size={18} color={colors.text} /></Pressable></View></View>
       <View style={styles.headerActions}>
         <Pressable accessibilityRole="button" accessibilityLabel="更多編輯操作" hitSlop={6} onPress={() => setShowMore(true)} style={styles.headerIcon}><EllipsisVertical size={19} color={colors.text} /></Pressable>
-        {button(sharing ? '準備中…' : '分享', () => onShare(matrix, geometry, retouchSettings, {quality: exportQuality, maxDimension: exportMaxDimension, preserveMetadata, includeLocation}), false, saving || sharing || !image)}
-        {button(saving ? '儲存中…' : saveLabel, () => onSave(matrix, geometry, retouchSettings, {quality: exportQuality, maxDimension: exportMaxDimension, preserveMetadata, includeLocation}), true, saving || sharing || !image)}
+        {button(sharing ? '準備中…' : '分享', () => {void submitExport('share');}, false, saving || sharing || !image)}
+        {button(saving ? '儲存中…' : saveLabel, () => {void submitExport('save');}, true, saving || sharing || !image)}
       </View>
     </View>
     <Modal visible={showMore} transparent animationType="fade" onRequestClose={() => setShowMore(false)}><Pressable accessibilityRole="button" accessibilityLabel="關閉更多操作" onPress={() => setShowMore(false)} style={styles.modalBackdrop}><View style={styles.moreMenu}><Text style={styles.moreMenuTitle}>更多操作</Text><Pressable accessibilityRole="button" onPress={confirmReset} style={styles.moreMenuDanger}><Text style={styles.moreMenuDangerText}>重設所有編輯</Text></Pressable><Pressable accessibilityRole="button" onPress={() => setShowMore(false)} style={styles.moreMenuCancel}><Text style={styles.buttonText}>取消</Text></Pressable></View></Pressable></Modal>

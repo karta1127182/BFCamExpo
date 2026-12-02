@@ -1,15 +1,50 @@
+/**
+ * BFCam expo-camera SDK 58 patch (migration candidate).
+ *
+ * IMPORTANT: This file validates text anchors and installs BFCam native extensions.
+ * It does NOT prove native API/ABI compatibility with expo-camera 58: you must
+ * review BFCamCameraExtensions.kt/.swift and compile a development build.
+ * Never use this as proof that Expo Go supports the BFCam native APIs.
+ */
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..', 'node_modules', 'expo-camera');
-const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
-if (version !== '57.0.5') throw new Error(`BFCam camera extension requires expo-camera 57.0.5; found ${version}. Review the patch before upgrading.`);
+const pkgPath = path.join(root, 'package.json');
+if (!fs.existsSync(pkgPath)) {
+  throw new Error('expo-camera is not installed. Run npm install --ignore-scripts first.');
+}
+const version = JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version;
+if (!/^58\.0\.\d+$/.test(version)) {
+  throw new Error(`BFCam SDK 58 patch expects expo-camera 58.0.x, found ${version}.`);
+}
 const pending = new Map();
+const nativeCopies = [
+  ['BFCamCameraExtensions.kt', 'android/src/main/java/expo/modules/camera/BFCamCameraExtensions.kt'],
+  ['BFCamCameraExtensions.swift', 'ios/Current/BFCamCameraExtensions.swift'],
+];
 function patch(file, before, after) {
   const target = path.join(root, file);
+  if (!fs.existsSync(target)) throw new Error(`Camera SDK 58 file missing: ${file}`);
   let source = pending.get(target) ?? fs.readFileSync(target, 'utf8').replace(/\r\n/g, '\n');
-  if (source.includes(after) || source.includes(after.replace(before, ''))) return;
-  if (!source.includes(before) || source.indexOf(before) !== source.lastIndexOf(before)) throw new Error(`Camera patch anchor mismatch: ${file}`);
-  pending.set(target, source.replace(before, after));
+  // Other extensions share these anchors. Normalize exact inserted blocks so
+  // repeated postinstall/check runs cannot duplicate methods or native exports.
+  const addition = after.startsWith(before) ? after.slice(before.length)
+    : after.endsWith(before) ? after.slice(0, -before.length) : null;
+  if (addition && source.includes(addition)) {
+    source = source.split(addition).join('');
+  }
+  // Only an exact fully applied patch counts as done. Do not silently skip
+  // changed SDK 58 code or accept a partially-applied method.
+  if (source.includes(after)) return;
+  const first = source.indexOf(before);
+  if (first === -1 || source.indexOf(before, first + before.length) !== -1) {
+    throw new Error(
+      `Camera SDK 58 anchor mismatch: ${file}\n` +
+      `Missing or non-unique anchor: ${JSON.stringify(before.slice(0, 100))}\n` +
+      'Review the SDK 58 module source; do not merely bypass this check.'
+    );
+  }
+  pending.set(target, source.slice(0, first) + after + source.slice(first + before.length));
 }
 const androidView = 'android/src/main/java/expo/modules/camera/ExpoCameraView.kt';
 patch(androidView, '  var lensFacing = CameraType.BACK', `  // BFCam: select a CameraX-enumerated lens, and preserve actual zoom ratios.
@@ -65,8 +100,7 @@ const methods = `
   async setBFCamZoomAsync(ratio) {
     return await this._cameraRef.current?.setBFCamZoom?.(ratio) ?? false;
   }
-`;
-patch('build/CameraView.js', 'export default class CameraView extends Component {', 'export default class CameraView extends Component {' + methods);
+`;patch('build/CameraView.js', 'export default class CameraView extends Component {', 'export default class CameraView extends Component {' + methods);
 const typedMethods = methods.replace('focusBFCamAsync(x, y)', 'focusBFCamAsync(x: number, y: number)').replace('setBFCamZoomAsync(ratio)', 'setBFCamZoomAsync(ratio: number)');
 patch('src/CameraView.tsx', 'export default class CameraView extends Component<CameraViewProps> {', 'export default class CameraView extends Component<CameraViewProps> {' + typedMethods);
 const declarations = `
@@ -107,6 +141,31 @@ patch('build/CameraView.d.ts', 'export default class CameraView extends Componen
 for (const file of ['src/Camera.types.ts', 'build/Camera.types.d.ts']) patch(file, 'export interface CameraViewRef {', `export interface CameraViewRef {
   readonly lockBFCam?: (x: number, y: number, locked: boolean) => Promise<boolean>;
   readonly exposureBFCam?: (ev: number) => Promise<boolean>;
+`);
+// Preview sampling must be installed together with its native implementation.
+patch(androidModule, '      Events(cameraEvents)', `      AsyncFunction("previewBFCam") { view: ExpoCameraView -> view.bfcamPreview() }.runOnQueue(Queues.MAIN)
+      AsyncFunction("stopPreviewBFCam") { view: ExpoCameraView -> true }.runOnQueue(Queues.MAIN)
+      Events(cameraEvents)`);
+patch(iosModule, '    View(CameraView.self) {', `    View(CameraView.self) {
+      AsyncFunction("previewBFCam") { (view: CameraView, promise: Promise) in view.bfcamPreview(promise) }
+      AsyncFunction("stopPreviewBFCam") { (view: CameraView) in view.bfcamStopPreview(); return true }`);
+patch('ios/Current/CameraView.swift', '  public override func removeFromSuperview() {', `  var bfcamFrames: BFCamPreviewFrames?
+  public override func removeFromSuperview() {
+    bfcamStopPreview()
+    bfcamDisposePreview()`);
+const previewMethods = `
+  async previewBFCamAsync() { return await this._cameraRef.current?.previewBFCam?.() ?? null; }
+  async stopPreviewBFCamAsync() { return await this._cameraRef.current?.stopPreviewBFCam?.() ?? false; }
+`;
+patch('build/CameraView.js', 'export default class CameraView extends Component {', 'export default class CameraView extends Component {' + previewMethods);
+patch('src/CameraView.tsx', 'export default class CameraView extends Component<CameraViewProps> {', 'export default class CameraView extends Component<CameraViewProps> {' + previewMethods);
+patch('build/CameraView.d.ts', 'export default class CameraView extends Component<CameraViewProps> {', `export default class CameraView extends Component<CameraViewProps> {
+  previewBFCamAsync(): Promise<string | null>;
+  stopPreviewBFCamAsync(): Promise<boolean>;
+`);
+for (const file of ['src/Camera.types.ts', 'build/Camera.types.d.ts']) patch(file, 'export interface CameraViewRef {', `export interface CameraViewRef {
+  readonly previewBFCam?: () => Promise<string | null>;
+  readonly stopPreviewBFCam?: () => Promise<boolean>;
 `);
 // Validate every anchor before writing any package file.
 for (const [target, source] of pending) fs.writeFileSync(target, source);

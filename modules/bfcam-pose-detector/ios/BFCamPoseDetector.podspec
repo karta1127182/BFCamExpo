@@ -21,6 +21,7 @@ Pod::Spec.new do |s|
   # Swift/Objective-C compatibility
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
+    'SWIFT_ACTIVE_COMPILATION_CONDITIONS' => ENV['BFCAM_CLOSED_TESTING'] == 'true' ? '$(inherited) BFCAM_CLOSED_TESTING' : '$(inherited)',
   }
 
   s.source_files = "**/*.{h,m,mm,swift,hpp,cpp}"

@@ -1,6 +1,7 @@
 import type {CameraView} from 'expo-camera';
 
 export type CameraCapabilities = {
+  previewFrames?: boolean;
   minimumExposure?: number;
   maximumExposure?: number;
   minimum: number;
@@ -24,6 +25,7 @@ export function parseCameraCapabilities(value: Record<string, unknown> | null): 
     return {...fallbackCameraCapabilities};
   }
   return {
+    previewFrames: value.previewFrames === true,
     minimumExposure: typeof value.minimumExposure === 'number' && Number.isFinite(value.minimumExposure) ? value.minimumExposure : 0,
     maximumExposure: typeof value.maximumExposure === 'number' && Number.isFinite(value.maximumExposure) ? value.maximumExposure : 0,
     minimum: value.minimum, maximum: value.maximum, displayFactor: value.displayFactor,

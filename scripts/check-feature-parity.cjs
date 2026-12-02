@@ -1,3 +1,4 @@
+require.extensions['.png'] = (module, filename) => {module.exports = filename;};
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const ts = require('typescript');

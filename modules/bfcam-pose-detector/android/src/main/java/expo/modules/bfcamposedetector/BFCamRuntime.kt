@@ -29,8 +29,11 @@ object BFCamRuntime {
       val input = if (uri.startsWith("content:")) context.contentResolver.openInputStream(Uri.parse(uri)) else File(path(uri)).inputStream()
       input?.use { stream -> original.outputStream().use { stream.copyTo(it) } } ?: error("無法讀取照片")
       // Normalize orientation/HEIC once; source-space coordinates and Skia use these exact pixels.
-      val raw = BitmapFactory.decodeFile(original.path) ?: error("無法解碼照片")
       val sourceExif = ExifInterface(original.path)
+      val sourceBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      BitmapFactory.decodeFile(original.path, sourceBounds)
+      if (sourceExif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) != 1 || sourceBounds.outMimeType != "image/jpeg") {
+      val raw = BitmapFactory.decodeFile(original.path) ?: error("無法解碼照片")
       val transform = android.graphics.Matrix()
       when (sourceExif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
         2 -> transform.setScale(-1f, 1f)
@@ -49,6 +52,7 @@ object BFCamRuntime {
         copyMetadata(original.path, normalizedFile.path, true)
         normalizedFile.copyTo(original, overwrite = true)
       } finally { raw.recycle(); normalizedFile.delete() }
+      }
       val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
       BitmapFactory.decodeFile(original.path, bounds)
       require(bounds.outWidth > 0 && bounds.outHeight > 0) { "無法解碼照片" }
@@ -87,7 +91,7 @@ object BFCamRuntime {
   private val listener = object : SensorEventListener {
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
     override fun onSensorChanged(event: SensorEvent) {
-      // Portrait display; compensate display rotation before deriving roll.
+      // The app locks its camera UI to portrait.
       angle = Math.toDegrees(kotlin.math.atan2(-event.values[0].toDouble(), event.values[1].toDouble()))
     }
   }

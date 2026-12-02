@@ -9,20 +9,72 @@ import MLKitPoseDetection
 import MLKitPoseDetectionCommon
 import MLKitVision
 import UIKit
+import CoreMotion
 
 public class BFCamPoseDetectorModule: Module {
+  private let motion = CMMotionManager()
+  private let modelLock = NSLock()
+  private var objectClient: ObjectDetector?
+  private var poseClient: PoseDetector?
+  private var faceClient: FaceDetector?
+  private var labelClient: ImageLabeler?
+  private func objectModel() -> ObjectDetector {
+    modelLock.lock(); defer {modelLock.unlock()}
+    if let cached=objectClient {return cached}
+      let options = ObjectDetectorOptions(); options.detectorMode = .singleImage; options.shouldEnableMultipleObjects = true; options.shouldEnableClassification = true
+      let detector = ObjectDetector.objectDetector(options: options)
+    objectClient=detector;return detector
+  }
+  private func poseModel() -> PoseDetector {
+    modelLock.lock(); defer {modelLock.unlock()}
+    if let cached=poseClient {return cached}
+      let options = PoseDetectorOptions()
+      options.detectorMode = .singleImage
+
+      let detector = PoseDetector.poseDetector(options: options)
+    poseClient=detector;return detector
+  }
+  private func faceModel() -> FaceDetector {
+    modelLock.lock(); defer {modelLock.unlock()}
+    if let cached=faceClient {return cached}
+      let options = FaceDetectorOptions()
+      options.performanceMode = .accurate
+      options.landmarkMode = .all
+      options.contourMode = .all
+      options.minFaceSize = 0.08
+      let detector = FaceDetector.faceDetector(options: options)
+    faceClient=detector;return detector
+  }
+  private func labelModel() -> ImageLabeler {
+    modelLock.lock(); defer {modelLock.unlock()}
+    if let cached=labelClient {return cached}
+      let options = ImageLabelerOptions()
+      options.confidenceThreshold = 0.55
+      let labeler = ImageLabeler.imageLabeler(options: options)
+    labelClient=labeler;return labeler
+  }
+
   public func definition() -> ModuleDefinition {
     Name("BFCamPoseDetector")
+    #if BFCAM_CLOSED_TESTING
+    Constants(["closedTesting": true])
+    #else
+    Constants(["closedTesting": false])
+    #endif
+    AsyncFunction("scheduleTrialReminder") { (due: Double, expiry: Double, body: String, title: String, promise: Promise) in
+      BFCamTrialReminder.schedule(due, expiry: expiry, body: body, title: title, promise: promise)
+    }
+    AsyncFunction("cancelTrialReminder") { BFCamTrialReminder.cancel() }
+    AsyncFunction("sharePhoto") { (uri: String, promise: Promise) in BFCamSharing.share(uri, promise: promise) }.runOnQueue(.main)
     AsyncFunction("detectObjects") { (uri: String, promise: Promise) in
       let path = uri.hasPrefix("file:") ? URL(string: uri)?.path ?? uri : uri
       guard let image = UIImage(contentsOfFile: path) else { promise.reject("OBJECT_FAILED", "無法讀取照片"); return }
-      let options = ObjectDetectorOptions(); options.detectorMode = .singleImage; options.shouldEnableMultipleObjects = true; options.shouldEnableClassification = true
-      let detector = ObjectDetector.objectDetector(options: options)
+      let detector = self.objectModel()
       let vision = VisionImage(image: image); vision.orientation = image.imageOrientation
       detector.process(vision) { objects, error in
         if let error { promise.reject("OBJECT_FAILED", error.localizedDescription); return }
         let width = image.size.width * image.scale, height = image.size.height * image.scale
-        let boxes = (objects ?? []).filter { $0.labels.contains { $0.text.lowercased() == "food" && $0.confidence >= 0.45 } }.map { item -> [String: Any] in
+        let boxes = (objects ?? []).map { item -> [String: Any] in
           ["x": item.frame.minX / width, "y": item.frame.minY / height, "width": item.frame.width / width, "height": item.frame.height / height, "labels": item.labels.map { ["text": $0.text, "confidence": $0.confidence] as [String: Any] }]
         }
         promise.resolve(boxes)
@@ -33,8 +85,19 @@ public class BFCamPoseDetectorModule: Module {
     AsyncFunction("copyMetadata") { (source: String, destination: String, location: Bool) in try BFCamRuntime.copyMetadata(source, destination, location: location) }
     AsyncFunction("beginExport") { (title: String) in BFCamRuntime.beginExport(title) }.runOnQueue(.main)
     AsyncFunction("endExport") { BFCamRuntime.endExport(); return true }.runOnQueue(.main)
-    AsyncFunction("levelAngle") { () -> Double? in nil }
-    OnDestroy { DispatchQueue.main.async { BFCamRuntime.endExport() } }
+    AsyncFunction("levelAngle") { () -> Double? in
+      guard self.motion.isDeviceMotionAvailable else { return nil }
+      if !self.motion.isDeviceMotionActive {
+        self.motion.deviceMotionUpdateInterval = 0.2
+        self.motion.startDeviceMotionUpdates()
+      }
+      guard let gravity = self.motion.deviceMotion?.gravity,
+            hypot(gravity.x, gravity.y) > 0.15 else { return nil }
+      // The app is portrait-only. Near-flat devices have no useful horizon.
+      return atan2(gravity.x, -gravity.y) * 180.0 / .pi
+    }.runOnQueue(.main)
+    AsyncFunction("stopLevel") { self.motion.stopDeviceMotionUpdates(); return true }.runOnQueue(.main)
+    OnDestroy { self.modelLock.lock();self.poseClient=nil;self.faceClient=nil;self.labelClient=nil;self.objectClient=nil;self.modelLock.unlock(); DispatchQueue.main.async { self.motion.stopDeviceMotionUpdates(); BFCamRuntime.endExport() } }
 
 
     AsyncFunction("detect") { (uri: String, promise: Promise) in
@@ -51,10 +114,7 @@ public class BFCamPoseDetectorModule: Module {
         return
       }
 
-      let options = PoseDetectorOptions()
-      options.detectorMode = .singleImage
-
-      let detector = PoseDetector.poseDetector(options: options)
+      let detector = self.poseModel()
       let visionImage = VisionImage(image: image)
       visionImage.orientation = image.imageOrientation
 
@@ -114,12 +174,7 @@ public class BFCamPoseDetectorModule: Module {
         return
       }
 
-      let options = FaceDetectorOptions()
-      options.performanceMode = .accurate
-      options.landmarkMode = .all
-      options.contourMode = .all
-      options.minFaceSize = 0.08
-      let detector = FaceDetector.faceDetector(options: options)
+      let detector = self.faceModel()
       let visionImage = VisionImage(image: image)
       visionImage.orientation = image.imageOrientation
 
@@ -179,9 +234,7 @@ public class BFCamPoseDetectorModule: Module {
         return
       }
 
-      let options = ImageLabelerOptions()
-      options.confidenceThreshold = 0.55
-      let labeler = ImageLabeler.imageLabeler(options: options)
+      let labeler = self.labelModel()
       let visionImage = VisionImage(image: image)
       visionImage.orientation = image.imageOrientation
 

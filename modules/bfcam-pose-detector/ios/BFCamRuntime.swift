@@ -22,7 +22,7 @@ enum BFCamRuntime {
       do {
         let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let source = directory.appendingPathComponent("bfcam-source-\(UUID().uuidString).jpg")
-        let preview = FileManager.default.temporaryDirectory.appendingPathComponent("bfcam-preview-\(UUID().uuidString).jpg")
+        let preview = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("bfcam-preview-\(UUID().uuidString).jpg")
         let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
         let width = image.size.width * image.scale, height = image.size.height * image.scale
         let normalized = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { _ in image.draw(in: CGRect(x: 0, y: 0, width: width, height: height)) }

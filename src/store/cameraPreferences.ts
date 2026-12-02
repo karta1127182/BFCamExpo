@@ -4,10 +4,12 @@ import {scenarioPresets} from '../scenarios';
 import {poseCatalog} from '../silhouettes/catalog';
 import {compositionTemplates} from '../templates';
 import type {SilhouetteDefinition} from '../types/composition';
+import {normalizeFoodComposition, type FoodComposition} from '../utils/foodComposition';
 
 export const CAMERA_PREFERENCES_KEY = '@bfcam/camera-preferences/v1';
 
 export type CameraPreferences = {
+  foodComposition?: FoodComposition | null;
   version: 1;
   templateId: string;
   pose: SilhouetteDefinition['variant'];
@@ -56,6 +58,8 @@ export function parseCameraPreferences(value: unknown): CameraPreferences {
     overlayOpacity: clamp(input.overlayOpacity, defaultCameraPreferences.overlayOpacity),
     followZoom: typeof input.followZoom === 'boolean' ? input.followZoom : defaultCameraPreferences.followZoom,
     activeScenarioId: scenario?.id ?? null,
+    foodComposition: input.foodComposition && typeof input.foodComposition === 'object'
+      ? normalizeFoodComposition(input.foodComposition) : null,
   };
 }
 

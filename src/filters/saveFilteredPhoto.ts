@@ -37,10 +37,12 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
           if (clipped.width <= 0 || clipped.height <= 0) continue;
           const clipFace = () => {
             if (face.skinMask?.outer.length) {
-              const pathValue = Skia.Path.Make();
-              pathValue.setFillType(FillType.EvenOdd);
-              pathValue.addPoly(face.skinMask.outer, true);
-              face.skinMask.exclusions.forEach(points => pathValue.addPoly(points, true));
+              const builder = Skia.PathBuilder.Make();
+              builder.setFillType(FillType.EvenOdd);
+              builder.addPoly(face.skinMask.outer, true);
+              face.skinMask.exclusions.forEach(points => builder.addPoly(points, true));
+              const pathValue = builder.detach();
+              builder.dispose();
               canvas.clipPath(pathValue, ClipOp.Intersect, true);
               pathValue.dispose();
             } else canvas.clipRRect(Skia.RRectXY(Skia.XYWHRect(clipped.x, clipped.y, clipped.width, clipped.height), clipped.width * .45, clipped.height * .45), ClipOp.Intersect, true);
@@ -119,12 +121,14 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
           try {
             strokePaint.setColorFilter(strokeColorFilter); if (strokeSmoothing) strokePaint.setImageFilter(strokeSmoothing);
             for (const [layerIndex, layer] of BRUSH_FEATHER_LAYERS.entries()) {
-              const strokePath = Skia.Path.Make();
+              const builder = Skia.PathBuilder.Make();
+              let strokePath: ReturnType<typeof Skia.Path.Make> | null = null;
               try {
-                addBrushDabs(strokePath, stroke.points, stroke.radius * layer.radius);
+                addBrushDabs(builder, stroke.points, stroke.radius * layer.radius);
                 strokePaint.setAlphaf((stroke.tool === 'smoothing' ? 1 : Math.min(.78, stroke.strength * .78)) * featherLayerOpacity(layer.opacity, layerIndex, BRUSH_FEATHER_LAYERS.length, retouch.feather ?? 1));
+                strokePath = builder.detach();
                 canvas.save(); canvas.clipPath(strokePath, ClipOp.Intersect, true); canvas.drawImage(image, 0, 0, strokePaint); canvas.restore();
-              } finally {strokePath.dispose();}
+              } finally {strokePath?.dispose(); builder.dispose();}
             }
           } finally {strokePaint.dispose(); strokeColorFilter.dispose(); strokeSmoothing?.dispose();}
         }

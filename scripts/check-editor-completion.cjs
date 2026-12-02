@@ -1,3 +1,4 @@
+require.extensions['.png'] = (module, filename) => {module.exports = filename;};
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const fs = require('node:fs');
@@ -7,7 +8,7 @@ require.extensions['.ts'] = (module, filename) => module._compile(ts.transpileMo
 const storage = new Map();
 const originalLoad = Module._load;
 Module._load = function(id, parent, main) {
- if (id === '@react-native-async-storage/async-storage') return {default: {
+ if (id === '@react-native-async-storage/async-storage') return {__esModule: true, default: {
   getItem: async key => storage.get(key) ?? null,
   setItem: async (key, value) => {storage.set(key, value);},
   removeItem: async key => {storage.delete(key);},
@@ -92,4 +93,59 @@ test('confident food evidence defeats a false pose, while faces retain priority'
  assert.equal(smart.resolveSmartSubject(true, true, food), 'person');
  assert.equal(scenes.assessFoodComposition({...food, objects: []}).status, 'adjust');
  assert.equal(scenes.assessFoodComposition({...food, templateId: 'overhead-flatlay', objects: [{x: .3, y: .3, width: .4, height: .4, labels: []}]}).status, 'ready');
+});
+
+test('every scene suggestion resolves to an installed guide template', () => {
+ const {compositionTemplates} = require('../src/templates/index.ts');
+ for (const label of ['Food', 'Coffee', 'Meal', 'Mountain', 'Water', 'City']) {
+  const scene = scenes.classifyScene([{text: label, confidence: .95}]);
+  assert.ok(compositionTemplates.some(template => template.id === scene.templateId), `${label}: ${scene.templateId}`);
+ }
+});
+
+test('pet, product and architecture labels reach the live scene pipeline', () => {
+ for (const [text, expected, pose] of [['Cat','pet','cat'], ['Dog','pet','dog'], ['Bottle','product','bottle'], ['Product','product','product'], ['Architecture','architecture','architecture']]) {
+  const scene=scenes.classifyScene([{text,confidence:.9}]);
+  assert.equal(scene.scene,expected);assert.equal(scene.pose,pose);
+  assert.equal(smart.resolveSmartSubject(false,true,scene),expected);
+  assert.equal(scenes.stabilizeSceneHistory([scene,scenes.classifyScene([]),scene]).scene,expected);
+ }
+ assert.equal(scenes.classifyScene([{text:'Cat',confidence:.2},{text:'Texture',confidence:.9}]).scene,'unknown');
+});
+
+test('10x shortcut appears only within the hardware zoom range', () => {
+ const {cameraZoomOptions}=require('../src/utils/zoom.ts');
+ assert.ok(cameraZoomOptions(1,12,1).includes(10));
+ assert.ok(!cameraZoomOptions(1,8,1).includes(10));
+ assert.ok(cameraZoomOptions(1,20,.5).includes(20));
+ assert.deepEqual(cameraZoomOptions(1,20,0),[]);
+});
+
+test('older binaries cannot enable preview sampling accidentally', () => {
+ const {parseCameraCapabilities}=require('../src/utils/cameraCapabilities.ts');
+ const hardware={minimum:1,maximum:5,displayFactor:1};
+ assert.equal(Boolean(parseCameraCapabilities(hardware).previewFrames),false);
+ assert.equal(parseCameraCapabilities({...hardware,previewFrames:true}).previewFrames,true);
+});
+
+// A missing native binary must not throw during Expo Router route import.
+test('missing native detector imports safely and rejects unsupported operations', async () => {
+ const vm = require('node:vm');
+ const source = ts.transpileModule(fs.readFileSync(require.resolve('../modules/bfcam-pose-detector/src/BFCamPoseDetectorModule.ts'), 'utf8'), {compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022}}).outputText;
+ function load(native) {
+  const exports = {};
+  vm.runInNewContext(source, {exports, require: id => {
+   assert.equal(id, 'expo');
+   return {NativeModule: class {}, requireOptionalNativeModule: () => native};
+  }});
+  return exports;
+ }
+ const missing = load(null);
+ assert.equal(missing.isBFCamNativeAvailable, false);
+ for (const method of ['detect', 'detectFaces', 'detectLabels']) await assert.rejects(missing.default[method]('file:///test.jpg'), /Expo Go/);
+ const native = {detect: async uri => ({uri})};
+ const available = load(native);
+ assert.equal(available.isBFCamNativeAvailable, true);
+ assert.equal(available.default, native);
+ assert.deepEqual(await available.default.detect('file:///test.jpg'), {uri: 'file:///test.jpg'});
 });

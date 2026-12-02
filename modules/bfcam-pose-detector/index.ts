@@ -2,3 +2,5 @@
 // and on native platforms to BFCamPoseDetectorModule.ts
 export { default } from './src/BFCamPoseDetectorModule';
 export * from './src/BFCamPoseDetector.types';
+
+export {isBFCamNativeAvailable} from './src/BFCamPoseDetectorModule';

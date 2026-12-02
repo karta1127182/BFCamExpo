@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {initialGeometry, type ExportOptions, type HealSpot, type ManualBrushStroke, type ManualWarpStroke, type PhotoAdjustments, type PhotoGeometry} from '../filters';
+import {initialGeometry, initialAdjustments, filters, type ExportOptions, type HealSpot, type ManualBrushStroke, type ManualWarpStroke, type PhotoAdjustments, type PhotoGeometry} from '../filters';
 
 export const EDITOR_DRAFT_KEY = '@bfcam/editor-draft/v3';
 export const LEGACY_EDITOR_DRAFT_KEYS = ['@bfcam/editor-draft/v2', '@bfcam/editor-draft/v1'] as const;
@@ -8,7 +8,7 @@ export const CURRENT_EDITOR_DRAFT_VERSION = 3;
 
 export type EditorFaceValues = {smoothing: number; whitening: number; rosy: number; brightEyes: number; teethWhitening: number; darkCircle: number; slimFace: number; chin: number; largeEyes: number; smallNose: number};
 export type EditorEditState = {filterIndex: number; strength: number; adjustments: PhotoAdjustments; geometry: PhotoGeometry; oneTapEnabled: boolean; beautyIntensity: number; feather: number; retouchByFace: Record<number, EditorFaceValues>; healSpots: HealSpot[]; brushStrokes: ManualBrushStroke[]; warpStrokes: ManualWarpStroke[]};
-export type EditorDraft = {version: 3; path: string; edit: EditorEditState; exportQuality: ExportOptions['quality']; exportMaxDimension: ExportOptions['maxDimension']; preserveMetadata: boolean; includeLocation: boolean; updatedAt: number};
+export type EditorDraft = {version: 3; path: string; photoId?: string; usedSmartComposition?: boolean; edit: EditorEditState; exportQuality: ExportOptions['quality']; exportMaxDimension: ExportOptions['maxDimension']; preserveMetadata: boolean; includeLocation: boolean; updatedAt: number};
 
 type DraftRecord = Record<string, unknown> & {version?: unknown; edit?: unknown};
 
@@ -46,11 +46,24 @@ export function parseEditorDraft(value: unknown): EditorDraft | null {
   const draft = migrated as Partial<Omit<EditorDraft, 'version'>> & {version?: number};
   const edit = draft.edit as Partial<EditorEditState> | undefined;
   if (typeof draft.path !== 'string' || !draft.path || !edit || typeof edit.filterIndex !== 'number' || typeof edit.strength !== 'number' || !edit.adjustments || !edit.geometry || !Array.isArray(edit.healSpots) || !Array.isArray(edit.brushStrokes) || !Array.isArray(edit.warpStrokes)) return null;
+  const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+  const point = (value: unknown) => Boolean(value && typeof value === 'object' && finite((value as {x: unknown}).x) && finite((value as {y: unknown}).y));
+  if (!Number.isInteger(edit.filterIndex) || edit.filterIndex! < 0 || edit.filterIndex! >= filters.length || !finite(edit.strength) ||
+      ![0,90,180,270].includes(edit.geometry.rotation) || !['original','1:1','4:3','3:2','9:16'].includes(edit.geometry.cropAspect) ||
+      Object.keys(initialAdjustments).some(key => !finite(edit.adjustments![key as keyof PhotoAdjustments])) ||
+      edit.healSpots.some(spot => !point(spot) || !spot || !finite(spot.sourceX) || !finite(spot.sourceY) || !finite(spot.radius) || spot.radius <= 0 || !finite(spot.strength)) ||
+      edit.brushStrokes.some(stroke => !stroke || !['smoothing','whitening','rosy','brightEyes','teethWhitening','darkCircle'].includes(stroke.tool) || !Array.isArray(stroke.points) || !stroke.points.every(point) || !finite(stroke.radius) || stroke.radius <= 0 || !finite(stroke.strength)) ||
+      edit.warpStrokes.some(stroke => !point(stroke) || !stroke || !['slimFace','chin','largeEyes','smallNose'].includes(stroke.tool) || !finite(stroke.dx) || !finite(stroke.dy) || !finite(stroke.radius) || stroke.radius <= 0 || !finite(stroke.strength))) return null;
+  if (edit.retouchByFace && (typeof edit.retouchByFace !== 'object' || Object.values(edit.retouchByFace).some(face => !face || Object.values(face).some(value => !finite(value))))) return null;
   return {
     version: 3,
     path: draft.path,
+    photoId: typeof draft.photoId === 'string' ? draft.photoId : draft.path,
+    usedSmartComposition: draft.usedSmartComposition === true,
     edit: {
       ...(edit as EditorEditState),
+      retouchByFace: edit.retouchByFace ?? {},
+      oneTapEnabled: edit.oneTapEnabled === true,
       beautyIntensity: Math.max(0, Math.min(1.5, Number.isFinite(edit.beautyIntensity) ? edit.beautyIntensity! : 1)),
       feather: Math.max(0, Math.min(1, Number.isFinite(edit.feather) ? edit.feather! : 1)),
       geometry: {

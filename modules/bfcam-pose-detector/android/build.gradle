@@ -9,12 +9,14 @@ version = '0.1.0'
 android {
   namespace "expo.modules.bfcamposedetector"
   defaultConfig {
+    buildConfigField 'boolean', 'CLOSED_TESTING', (project.findProperty('bfcamClosedTesting') == 'true' ? 'true' : 'false')
     versionCode 1
     versionName "0.1.0"
   }
   lintOptions {
     abortOnError false
   }
+  buildFeatures { buildConfig true }
 }
 
 dependencies {

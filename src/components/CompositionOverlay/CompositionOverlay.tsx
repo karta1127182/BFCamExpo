@@ -1,5 +1,6 @@
+import {View} from '../../i18n/components';
 import React, {useState} from 'react';
-import {LayoutChangeEvent, StyleSheet, View} from 'react-native';
+import {LayoutChangeEvent, StyleSheet} from 'react-native';
 import {GuideRenderer} from '../GuideRenderer/GuideRenderer';
 import {Silhouette} from '../Silhouette/Silhouette';
 import {DetectionOverlay} from '../DetectionOverlay/DetectionOverlay';
@@ -10,8 +11,11 @@ import type {NormalizedFaceBounds} from '../../utils/compositionRecommender';
 import type {SharedValue} from 'react-native-reanimated';
 import {PoseDetectionOverlay} from '../PoseDetectionOverlay/PoseDetectionOverlay';
 import type {NormalizedPose} from '../../utils/poseDetection';
+import {FoodCompositionDrawing} from '../FoodComposition/FoodCompositionDrawing';
+import type {FoodComposition} from '../../utils/foodComposition';
 
 type Props = {
+  foodComposition?: FoodComposition | null;
   template: CompositionTemplate;
   guidesVisible: boolean;
   silhouetteVisible: boolean;
@@ -23,6 +27,7 @@ type Props = {
   mirrored: boolean;
   cameraZoom: SharedValue<number>;
   followZoom: boolean;
+  showScore?: boolean;
 };
 
 export function CompositionOverlay(props: Props) {
@@ -35,10 +40,11 @@ export function CompositionOverlay(props: Props) {
       {props.guidesVisible && <GuideRenderer guides={props.template.guides} />}
       <DetectionOverlay faces={props.detectedFaces} mirrored={props.mirrored} />
       <PoseDetectionOverlay pose={props.detectedPose} mirrored={props.mirrored} />
-      <CompositionScoreBadge score={score} />
-      {props.silhouetteVisible && size.width > 0 && (
+      <CompositionScoreBadge score={props.showScore === false ? null : score} />
+      {props.silhouetteVisible && size.width > 0 && size.height > 0 && (
         <Silhouette
-          definition={props.template.silhouette}
+          definition={props.foodComposition ? {...props.template.silhouette, width: Math.min(size.width * .9, size.height * .7) / size.width, height: Math.min(size.width * .9, size.height * .7) / size.height} : props.template.silhouette}
+          drawing={props.foodComposition ? <FoodCompositionDrawing config={props.foodComposition} /> : undefined}
           containerWidth={size.width}
           containerHeight={size.height}
           opacity={props.silhouetteOpacity}

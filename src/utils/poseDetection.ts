@@ -5,6 +5,8 @@ import type {
 } from '../../modules/bfcam-pose-detector';
 
 export type {PoseLandmarkName};
+export type ImageLabel = {text: string; confidence: number; index?: number};
+export type SceneObject = {x: number; y: number; width: number; height: number; labels: ImageLabel[]};
 export type PoseLandmark = {name: PoseLandmarkName; x: number; y: number; z: number; confidence: number};
 export type NormalizedPose = {landmarks: PoseLandmark[]; complete: boolean; score: number; hint: string};
 

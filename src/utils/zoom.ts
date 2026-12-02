@@ -30,3 +30,10 @@ export function normalizeRotation(degrees: number) {
   if (!Number.isFinite(degrees)) return 0;
   return ((degrees % 360) + 360) % 360;
 }
+
+export function cameraZoomOptions(minimum: number, maximum: number, displayFactor: number) {
+  if (![minimum, maximum, displayFactor].every(Number.isFinite) || minimum <= 0 || maximum < minimum || displayFactor <= 0) return [];
+  return [minimum, ...[.5, .6, 1, 2, 3, 5, 10].map(value => value / displayFactor)]
+    .filter(value => value >= minimum && value <= maximum)
+    .filter((value, index, values) => index === values.findIndex(item => Math.abs(item - value) < .01)).sort((a,b) => a-b);
+}

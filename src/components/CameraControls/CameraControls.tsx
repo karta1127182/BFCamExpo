@@ -1,19 +1,18 @@
+import {Pressable, Text, View} from '../../i18n/components';
 import React, {useEffect, useRef, useState} from 'react';
-import {
-  Animated,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import {Animated, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Aperture, Eye, Grid3X3, Images, PersonStanding, SlidersHorizontal, SwitchCamera, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionTemplates} from '../../templates';
+import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
 import {GuideRenderer} from '../GuideRenderer/GuideRenderer';
 import {PoseDrawing} from '../Silhouette/Silhouette';
 import {
   poseCatalog,
+  selectablePoseCatalog,
+  silhouettePoseGroups,
+  matchesSilhouettePoseGroup,
+  type SilhouettePoseGroup,
   silhouetteCategories,
   matchesSilhouetteCategory,
   type SilhouetteCategory,
@@ -27,11 +26,22 @@ import type {SilhouetteDefinition} from '../../types/composition';
 import type {CompositionTemplate} from '../../types/composition';
 import {colors} from '../../theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {poseScenes, poseSceneIds, type PoseSceneId} from '../../silhouettes/poseScenes';
+import {FoodCompositionPicker} from '../FoodComposition/FoodCompositionPicker';
+import type {FoodComposition} from '../../utils/foodComposition';
+import {PoseCoaching} from '../PoseCoaching/PoseCoaching';
+import type {NormalizedPose} from '../../utils/poseDetection';
 
 const FAVORITE_POSES_KEY = '@bfcam/favorite-poses/v1';
 const RECENT_POSES_KEY = '@bfcam/recent-poses/v1';
 
 type Props = {
+  onOpenPlans: () => void;
+  coachingKey: string;
+  checkPose: () => Promise<NormalizedPose | null | undefined>;
+  stopPoseCheck: () => void;
+  foodComposition: FoodComposition | null;
+  onFoodComposition: (value: FoodComposition) => void;
   cameraReady: boolean;
   cameraError: string;
   onRetryCamera: () => void;
@@ -134,6 +144,7 @@ type Props = {
 export function CameraControls(
   props: Props,
 ) {
+  const {height: windowHeight} = useWindowDimensions();
   const shutterScale = useRef(new Animated.Value(1)).current;
   const animateShutter = (toValue: number) => {
     Animated.spring(shutterScale, {
@@ -151,6 +162,7 @@ export function CameraControls(
       | 'pose'
       | 'settings'
       | 'filters'
+      | 'coaching'
       | null
     >(null);
 
@@ -159,6 +171,9 @@ export function CameraControls(
     setSilhouetteCategory,
   ] = useState<'全部' | '收藏' | '最近' | SilhouetteCategory>('全部');
   const [favoritePoseIds, setFavoritePoseIds] = useState<string[]>([]);
+  const [poseScene, setPoseScene] = useState<PoseSceneId | null>(null);
+  const [poseGroup, setPoseGroup] = useState<SilhouettePoseGroup | null>(null);
+  const [compositionCategory, setCompositionCategory] = useState<CompositionCategoryId>('all');
   const [recentPoseIds, setRecentPoseIds] = useState<string[]>([]);
   useEffect(() => {Promise.all([AsyncStorage.getItem(FAVORITE_POSES_KEY), AsyncStorage.getItem(RECENT_POSES_KEY)]).then(([favorites, recent]) => {try {if (favorites) setFavoritePoseIds(JSON.parse(favorites));} catch {} try {if (recent) setRecentPoseIds(JSON.parse(recent));} catch {}}).catch(() => undefined);}, []);
 
@@ -170,17 +185,22 @@ export function CameraControls(
   const insets =
     useSafeAreaInsets();
 
-  const visibleSilhouettes =
+  const categorySilhouettes =
     silhouetteCategory === '全部'
-      ? poseCatalog
+      ? selectablePoseCatalog
       : silhouetteCategory === '收藏'
       ? favoritePoseIds.map(id => poseCatalog.find(item => item.id === id)).filter((pose): pose is typeof poseCatalog[number] => Boolean(pose))
       : silhouetteCategory === '最近'
       ? recentPoseIds.map(id => poseCatalog.find(item => item.id === id)).filter((pose): pose is typeof poseCatalog[number] => Boolean(pose))
-      : poseCatalog.filter(
+      : selectablePoseCatalog.filter(
           item =>
             matchesSilhouetteCategory(item, silhouetteCategory),
         );
+  const visibleSilhouettes = categorySilhouettes.filter(item =>
+    (!poseGroup || matchesSilhouettePoseGroup(item, poseGroup)) &&
+    (!poseScene || poseSceneIds(item).includes(poseScene)));
+  const groups = silhouetteCategory === '男' || silhouetteCategory === '女' || silhouetteCategory === '多人'
+    ? silhouettePoseGroups[silhouetteCategory] : [];
 
   const filterCategories = [
     '全部',
@@ -259,14 +279,14 @@ export function CameraControls(
         />
       )}
       {/* 智慧構圖啟用後由取景畫面顯示即時提示，避免兩組提示重疊。 */}
-      {!!props.cameraError && <View style={{position: 'absolute', top: 100, left: 14, right: 14, padding: 14, backgroundColor: '#391f24', borderRadius: 16}}><Text style={{color: 'white'}}>{props.cameraError}</Text><Pressable accessibilityRole="button" onPress={props.onRetryCamera} style={{padding: 14}}><Text style={{color: '#ffe49a'}}>重新啟動相機</Text></Pressable></View>}
+      {!!props.cameraError && <View style={{position: 'absolute', top: insets.top + 70, left: 14, right: 14, padding: 14, backgroundColor: '#391f24', borderRadius: 16}}><Text style={{color: 'white'}}>{props.cameraError}</Text><Pressable accessibilityRole="button" onPress={props.onRetryCamera} style={{padding: 14}}><Text style={{color: '#ffe49a'}}>重新啟動相機</Text></Pressable></View>}
       {!props.cameraError && (!props.smartCompositionActive || !props.cameraReady) && <View
         pointerEvents="none"
         style={[
           styles.hint,
           {
             top:
-              insets.top + 12,
+              insets.top + 70,
           },
         ]}>
         <Text style={styles.label}>
@@ -292,6 +312,12 @@ export function CameraControls(
           },
         ]}>
         <View pointerEvents="none" style={styles.dockHandle} />
+        {panel && <ScrollView nestedScrollEnabled style={{maxHeight: windowHeight * .42}}>
+        {panel === 'coaching' && <ScrollView style={{maxHeight: 260}}>
+          {(() => {const current = poseCatalog.find(item => item.id === props.template.silhouette.variant);
+            return current?.category === '人物' ? <PoseCoaching key={props.coachingKey} pose={current} checkPose={props.checkPose} onStop={props.stopPoseCheck} /> : <Text style={styles.filterNotice}>請先選擇人物姿勢，再開始姿勢教學。</Text>;
+          })()}
+        </ScrollView>}
 
         {/* 情境 */}
         {panel === 'scenario' && (
@@ -565,6 +591,10 @@ export function CameraControls(
         {/* 構圖 */}
         {panel ===
           'composition' && (
+          <View>
+          <ScrollView horizontal contentContainerStyle={styles.categoryTabs}>
+            {compositionCategories.map(category => <View key={category.id}>{button(category.label, () => setCompositionCategory(category.id), compositionCategory === category.id)}</View>)}
+          </ScrollView>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={
@@ -573,11 +603,8 @@ export function CameraControls(
             contentContainerStyle={
               styles.choices
             }>
-            {compositionTemplates.map(
-              (
-                template,
-                index,
-              ) => (
+            {templatesForCategory(compositionCategory).map(
+              ({template, index}) => (
                 <Pressable
                   key={
                     template.id
@@ -680,6 +707,7 @@ export function CameraControls(
               ),
             )}
           </ScrollView>
+          </View>
         )}
 
         {/* 輪廓 */}
@@ -693,7 +721,7 @@ export function CameraControls(
               contentContainerStyle={
                 styles.categoryTabs
               }>
-              {(['全部', '收藏', '最近', ...silhouetteCategories.filter(category => category !== '全部')] as Array<'全部' | '收藏' | '最近' | SilhouetteCategory>).map(
+              {(['全部', '收藏', '最近', ...silhouetteCategories.filter(category => category !== '全部' && category !== '通用人物')] as Array<'全部' | '收藏' | '最近' | SilhouetteCategory>).map(
                 category => (
                   <Pressable
                     key={category}
@@ -704,11 +732,13 @@ export function CameraControls(
                         silhouetteCategory ===
                         category,
                     }}
-                    onPress={() =>
+                    onPress={() => {
                       setSilhouetteCategory(
                         category,
-                      )
-                    }
+                      );
+                      setPoseScene(null);
+                      setPoseGroup(null);
+                    }}
                     style={[
                       styles.categoryTab,
 
@@ -731,6 +761,17 @@ export function CameraControls(
               )}
             </ScrollView>
 
+            {silhouetteCategory === '美食' && <FoodCompositionPicker value={props.foodComposition} onChange={props.onFoodComposition} />}
+            {groups.length > 0 && <ScrollView horizontal contentContainerStyle={styles.categoryTabs}>
+              <View>{button('全部姿態', () => setPoseGroup(null), !poseGroup)}</View>
+              {groups.map(group => <View key={group}>{button(group, () => setPoseGroup(group), poseGroup === group)}</View>)}
+            </ScrollView>}
+            {categorySilhouettes.some(item => item.category === '人物') && <ScrollView horizontal contentContainerStyle={styles.categoryTabs}>
+              <View>{button('全部場景', () => setPoseScene(null), !poseScene)}</View>
+              {poseScenes.map(scene => <View key={scene.id}>{button(`${scene.label} ${categorySilhouettes.filter(item => (!poseGroup || matchesSilhouettePoseGroup(item, poseGroup)) && poseSceneIds(item).includes(scene.id)).length}`, () => setPoseScene(scene.id), poseScene === scene.id)}</View>)}
+            </ScrollView>}
+            {(poseScene || poseGroup) && <View style={styles.settings}>{button('清除篩選', () => {setPoseScene(null); setPoseGroup(null);})}</View>}
+            {!visibleSilhouettes.length && <Text accessibilityLiveRegion="polite" style={styles.filterNotice}>沒有符合條件的姿勢，請清除篩選或切換分類。</Text>}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={
@@ -892,9 +933,11 @@ export function CameraControls(
               '快速上手',
               props.onShowOnboarding,
             )}
+            {button('Pro 體驗與方案', props.onOpenPlans)}
           </View>
         )}
 
+        </ScrollView>}
         {/* 主選單 */}
         <ScrollView
           horizontal
@@ -904,6 +947,7 @@ export function CameraControls(
           contentContainerStyle={
             styles.tabs
           }>
+          {tabButton('濾鏡', SlidersHorizontal, () => setPanel(panel === 'filters' ? null : 'filters'), panel === 'filters')}
 
           {tabButton(
             '情境', Images,
@@ -983,19 +1027,17 @@ export function CameraControls(
             panel === 'settings',
           )}
 
-          {tabButton(
-            props.silhouetteLocked
-              ? '調整'
-              : '完成',
-            SlidersHorizontal,
-
-            props.onToggleSilhouetteLock,
-
-            !props.silhouetteLocked,
-
-            !props.silhouetteVisible,
-          )}
         </ScrollView>
+
+        <View style={styles.settings}>
+          {button(props.silhouetteLocked ? '調整輪廓' : '完成調整', () => {setPanel(null); props.onToggleSilhouetteLock();}, !props.silhouetteLocked, !props.silhouetteVisible || props.isCapturing)}
+          {button('姿勢教學', () => setPanel(panel === 'coaching' ? null : 'coaching'), panel === 'coaching', props.isCapturing || !props.silhouetteVisible)}
+          {!props.silhouetteLocked && <>
+            {button('左轉 15°', () => props.onRotateSilhouette(-15), false, props.isCapturing)}
+            {button('右轉 15°', () => props.onRotateSilhouette(15), false, props.isCapturing)}
+            {button('重設輪廓', props.onResetSilhouette, false, props.isCapturing)}
+          </>}
+        </View>
 
         <View style={styles.zoomRow}>
           {props.onToggleUltraWide && (
@@ -1243,6 +1285,8 @@ const styles =
     },
 
     categoryTab: {
+      minHeight: 44,
+      justifyContent: 'center',
       paddingHorizontal: 13,
       paddingVertical: 7,
 
@@ -1428,6 +1472,8 @@ const styles =
     },
 
     control: {
+      minHeight: 44,
+      justifyContent: 'center',
       backgroundColor:
         'rgba(31,38,44,0.92)',
 

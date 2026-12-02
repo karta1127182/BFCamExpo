@@ -1,5 +1,6 @@
+import {Alert, Pressable, Text, View} from '../../i18n/components';
 import React, {useRef, useState} from 'react';
-import {ActivityIndicator, Alert, FlatList, Modal, Pressable, Text, View} from 'react-native';
+import {ActivityIndicator, FlatList, Modal} from 'react-native';
 import {Image} from 'expo-image';
 import * as Library from 'expo-media-library/legacy';
 
@@ -25,7 +26,7 @@ export function LibraryPicker({visible, onClose, onPick}: {visible: boolean; onC
   <View style={{flex: 1, paddingTop: 48, paddingHorizontal: 14, backgroundColor: '#10151b'}}>
    <Text style={{color: 'white', fontSize: 22}}>選擇照片 · 編輯後另存副本</Text>
    <Pressable accessibilityRole="button" onPress={onClose} disabled={busy} style={{padding: 14}}><Text style={{color: '#ffe49a'}}>返回相機</Text></Pressable>
-   <FlatList data={assets} numColumns={3} keyExtractor={item => item.id} onEndReached={() => {void load();}} onEndReachedThreshold={.4} ListEmptyComponent={!busy ? <Text style={{color: 'white'}}>目前沒有可存取的照片，可到系統設定調整授權。</Text> : null} renderItem={({item}) => <Pressable accessibilityRole="button" accessibilityLabel={`編輯 ${item.filename}`} disabled={busy} style={{width: '33.33%', aspectRatio: 1, padding: 3}} onPress={() => {
+   <FlatList data={assets} numColumns={3} keyExtractor={item => item.id} onEndReached={() => {void load();}} onEndReachedThreshold={.4} ListEmptyComponent={!busy ? <Text style={{color: 'white'}}>目前沒有可存取的照片，可到系統設定調整授權。</Text> : undefined} renderItem={({item}) => <Pressable accessibilityRole="button" accessibilityLabel={`編輯 ${item.filename}`} disabled={busy} style={{width: '33.33%', aspectRatio: 1, padding: 3}} onPress={() => {
     if (loading.current) return; loading.current = true; setBusy(true);
     void Library.getAssetInfoAsync(item, {shouldDownloadFromNetwork: true}).then(info => onPick(info.localUri ?? info.uri)).then(onClose).catch(error => Alert.alert('無法匯入', String(error))).finally(() => {loading.current = false; setBusy(false);});
    }}><Image source={{uri: item.uri}} style={{width: '100%', height: '100%'}} contentFit="cover" /></Pressable>} />

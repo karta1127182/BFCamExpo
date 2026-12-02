@@ -33,6 +33,7 @@ fun ExpoCameraView.bfcamCapabilities(): Map<String, Any?> {
   val point = androidx.camera.core.SurfaceOrientedMeteringPointFactory(1f, 1f).createPoint(.5f, .5f)
   val focus = active.cameraInfo.isFocusMeteringSupported(FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF).build())
   return mapOf(
+    "previewFrames" to true,
     "minimum" to state.minZoomRatio.toDouble(),
     "maximum" to state.maxZoomRatio.toDouble(),
     "displayFactor" to (baseFocal?.let { base -> focal(active.cameraInfo)?.div(base) } ?: 1.0),
@@ -81,4 +82,19 @@ fun ExpoCameraView.bfcamExposure(ev: Double): Boolean {
   if (step <= 0) return false
   active.cameraControl.setExposureCompensationIndex(kotlin.math.round(ev / step).toInt().coerceIn(state.exposureCompensationRange.lower, state.exposureCompensationRange.upper))
   return true
+}
+
+fun ExpoCameraView.bfcamPreview(): String? {
+  val preview = (0 until childCount).map { getChildAt(it) }.filterIsInstance<PreviewView>().firstOrNull() ?: return null
+  val bitmap = preview.bitmap ?: return null
+  try {
+    val scale = minOf(1.0, 1024.0 / maxOf(bitmap.width, bitmap.height))
+    val resized = android.graphics.Bitmap.createScaledBitmap(bitmap, maxOf(1,(bitmap.width*scale).toInt()),maxOf(1,(bitmap.height*scale).toInt()),true)
+    val file = java.io.File(context.cacheDir,"bfcam-preview-analysis-${java.util.UUID.randomUUID()}.jpg")
+    try {
+      file.outputStream().use { check(resized.compress(android.graphics.Bitmap.CompressFormat.JPEG,80,it)) }
+      return android.net.Uri.fromFile(file).toString()
+    } catch(error: Exception) {file.delete();throw error}
+    finally {if(resized !== bitmap)resized.recycle()}
+  } finally {bitmap.recycle()}
 }

@@ -12,7 +12,8 @@
       "bundleIdentifier": "com.bfcam.expo",
       "infoPlist": {
         "NSPhotoLibraryAddUsageDescription": "允許 BFCam 將編輯完成的照片儲存到相簿。",
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSMotionUsageDescription": "允許 BFCam 使用裝置方向顯示拍攝水平儀。"
       }
     },
     "android": {
@@ -71,7 +72,8 @@
           ]
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      "./plugins/with-native-library-packaging.cjs"
     ],
     "experiments": {
       "typedRoutes": true,

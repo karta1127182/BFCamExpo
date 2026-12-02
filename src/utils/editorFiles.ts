@@ -2,10 +2,11 @@ import {Directory, File, Paths} from 'expo-file-system';
 import {requireOptionalNativeModule} from 'expo';
 export type PreparedImage = {path: string; previewPath: string; width: number; height: number};
 type Runtime = {
+ sharePhoto?(uri: string): Promise<boolean>;
  prepareImage(uri: string): Promise<PreparedImage>;
  copyMetadata(source: string, destination: string, location: boolean): Promise<boolean>;
  beginExport(title: string): Promise<boolean>; endExport(): Promise<boolean>;
- levelAngle(): Promise<number | null>;
+ levelAngle(): Promise<number | null>; stopLevel?(): Promise<boolean>;
 };
 export const editorRuntime = requireOptionalNativeModule<Runtime>('BFCamPoseDetector');
 export async function prepareEditorImage(uri: string) {

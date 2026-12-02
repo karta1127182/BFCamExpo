@@ -1,5 +1,6 @@
+import {Text, View} from '../../i18n/components';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {StyleSheet} from 'react-native';
 import {CameraView, type CameraType} from 'expo-camera';
 import {Gesture, GestureDetector, type GestureType} from 'react-native-gesture-handler';
 import {runOnJS, useAnimatedReaction, type SharedValue} from 'react-native-reanimated';

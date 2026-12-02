@@ -1,4 +1,58 @@
+## 2026-11-17 BFCam／iOS 功能同步
+
+目前依 BFCam 最新工作區同步姿勢素材、場景／姿態篩選、教學與基本動作判定、美食構圖、構圖分類、Pro 額度與方案、多語系，並補 iOS 水平儀、通知及分享完成回報。
+
+固定功能編號與差異：[FEATURE_CATALOG.md](FEATURE_CATALOG.md)。建置、驗證狀態及 iPhone 驗收：[IOS_VALIDATION.md](IOS_VALIDATION.md)。下面的舊 SDK 57 紀錄保留為歷史，不能代表目前 SDK 58 已通過原生或真機驗收。
+
 # BFCam 功能同步紀錄
+
+## 2026-11-02 剩餘差距收尾
+
+- 已把寵物、商品、建築分類接回實際 `detectScene` 流程，沿用場景歷史穩定化；低信心標籤不會僅因其他無關標籤信心高就誤觸發。
+- 已新增獨立「重新分析」，清除舊結果並重新啟動分析週期。
+- 已加入構圖就緒、倒數與拍攝震動，拍攝白色淡出回饋，以及儲存／分享失敗視窗的「立即重試」。
+- 已加入依硬體倍率範圍過濾的 10× 快捷鍵，超出鏡頭範圍時不顯示。
+- 新原生版本提供預覽取樣：Android 讀取 PreviewView 畫面，iOS 從 AVCaptureVideoDataOutput 保存縮小後影格；JS 每 500ms 嘗試分析一次，分析中跳過下一次，避免堆積。它不觸發拍照快門、不佔用照片擷取鎖，也不因開啟閃光燈就停止分析。
+- 預覽取樣與 VisionCamera 逐幀偵測不是同一條管線，不宣稱達到相同 FPS。舊安裝版或不支援預覽取樣的鏡頭仍安全回退為兩秒照片分析；回退時保留閃光燈保護。效能與前後鏡頭方向仍需裝置驗收。
+- TypeScript 與 22 項邏輯檢查通過；增加分類實際入口、場景穩定化、硬體 10× 範圍與舊安裝版預覽能力檢查。
+- 已完成內含 JS／資源、不需 Metro 的 ARM64 Release 側載 APK：`dist/BFCamExpo-parity-arm64-release.apk`，67,070,692 bytes；SHA-256：`2619E82D10692C9DA0DC6CF6902AF683A39D8CE2D7DFF7AEB8046DA9C3A29533`。簽署採專案現有 debug keystore，供側載測試，非商店正式簽署。
+- 最終 Android 建置成功（`.expo/parity-release-delivery.log`）；Pixel_8 Android 37.1 x86_64／ARM64 轉譯模擬器在 Wi-Fi、行動數據關閉且無 ADB reverse 時冷啟動成功（12,225ms），可拍照、載入編輯器並儲存。最終儲存顯示「已儲存」，MediaStore 只有一筆本次輸出：`Pictures/BFCam/bfcam-edited-1793606920676.jpg`，1080×2400，23,784 bytes。證據：`.expo/parity-release-evidence.json`、`.expo/final-result.xml`、`.expo/final-media-result.txt`。
+- 已修正原生模型每次分析重新載入，改為重用並於卸載時釋放；修正相機頁安全邊界與提示重疊；使用可重建保留的設定外掛啟用安裝時解壓原生程式庫，解決上述模擬器的獨立版啟動問題；首次建立相簿使用 SDK 57 的移動參數，避免複製出兩筆輸出。
+- 模擬器驗證不等於實機成像、手勢、限定照片權限、長時間效能／記憶體驗收；iOS 尚未編譯。相機切換編輯器時記錄到非致命 Reanimated 同步更新警告，流程仍可完成，保留實機轉場檢查。未提交或推送。
+
+## 2026-11-02 缺口補齊實作
+
+下方「重新複查」表保留當時發現的缺口，並非本輪完成後的現況。本輪已將較新的 a7d6 BFCam 共用編輯核心移入 Expo，保留 Expo SDK 57 相機、非同步 ML 分析與相簿整合，沒有引入 VisionCamera／Nitro Image。
+
+| 項目 | 本輪結果 |
+| --- | --- |
+| 推拉與座標 | 每批 48 筆串接渲染，可超過 48 筆；筆刷／推拉起終點反算既有變形；保持一次筆觸一次歷史及雙指取消 |
+| 草稿 | v1→v2→v3 migration、損壞資料檢查、離開確認、Android 返回攔截、背景保存、重新開啟恢復；輸出前先保存最新編輯 |
+| 相簿 | 分頁選圖、限定照片授權、content URI／iOS 資產轉成本機私有副本、方向正規化、編輯後另存副本 |
+| 高解析與輸出 | 最長 2048px 編輯預覽，原圖座標及全尺寸輸出；尺寸／JPEG 品質、百分比／取消、互斥輸出鎖、失敗保留編輯 |
+| 背景與清理 | Android dataSync 前景服務、iOS background task、輸出中斷標記與恢復提示、私有暫存及七天過期清理；不保證程序被終止後仍繼續渲染 |
+| 精細修圖 | 羽化、局部橡皮擦、十層 smoothstep 修復融合、來源取樣放大窗、全部／目前人臉及 0～150% 美顏自然程度 |
+| 編輯介面 | 三段面板、修容分組、分割比較、連續調整滑桿與單項重設、收藏／最近使用、相關無障礙操作 |
+| 智慧構圖 | 多人空間配對與歷史穩定化、依模板可拍判定、連續穩定後選擇自動拍攝、場景歷史、美食物件框、Android 水平儀及分析能力狀態 |
+| 拍攝控制 | 倒數、長按 AE/AF 鎖定／點按解除、曝光補償與 EV 提示；沿用硬體能力決定超廣角、倍率和對焦可用性 |
+| 裁切與資訊 | 拖曳／縮放裁切、±15° 水平校正、水平／垂直透視、EXIF 保留與 GPS 獨立開關，預設移除 |
+| 引導 | 首次四步快速上手、略過／前後步驟、設定重新開啟 |
+
+此階段原先採約兩秒一次照片分析；目前已由上方「剩餘差距收尾」的預覽取樣取代，僅舊原生版本回退照片分析並保留閃光燈保護。iOS 水平儀未另增，與此次來源 Android 水平儀範圍一致。
+
+驗證分層：TypeScript 與 19 項 Node 檢查已通過；涵蓋六十筆推拉、雙指取消、修復合成強度、旋轉裁切、透視反算、草稿升級／損壞清理、輸出恢復、多人配對、場景優先順序及場景建議能找到對應模板。新增的黃金螺旋、留白、層次風景、地平線、俯拍與餐桌模板也已同步。Android 原生編譯與 Hermes 匯出已各通過，最終交付資訊見下方。iOS 原生程式與依賴已同步，尚未在 macOS/Xcode 編譯。
+
+此階段檢查時 ADB 裝置清單為空；後續模擬器驗證見上方收尾紀錄，仍未宣稱實機安裝、拍攝、限定授權、手勢、成像品質或背景輸出驗收完成；12MP／48MP 記憶體與連續輸出仍需裝置量測。TalkBack、大字體與小螢幕排版也保留為人工驗收。未操作提交或推送。
+
+### Android 交付
+
+- APK：`dist/BFCamExpo-feature-completion-64bit-debug.apk`，286,513,256 bytes，支援 arm64-v8a／x86_64。
+- SHA-256：`76AAD247894454A91505A4AFAC762F62E9EFDB06CE2BEAFCD9F1CB5F1D90C88F`。
+- 這是需要 Metro 的原生開發版，安裝後以 `npm run start:dev` 提供目前工作目錄程式；不是不依賴電腦的離線 Release APK。
+- 原生交付建置：`.expo/feature-completion-delivery.log`，`BUILD SUCCESSFUL in 1m 2s`，578 tasks。
+- APK DEX 已核對包含影像準備、物件辨識、輸出服務、水平儀停止、AE/AF 鎖定與曝光控制方法，詳見 `.expo/feature-completion-evidence.json`。
+- 型別／邏輯檢查：`node node_modules/typescript/bin/tsc --noEmit`、`node --test scripts/check-editor-completion.cjs scripts/check-feature-parity.cjs`。
+- Hermes 匯出使用專案內 `.expo/parity-temp` 作 TEMP／TMP；系統 sandbox 暫存路徑第一次匯出遭拒寫入，改用專案內暫存後已成功。最終日誌：`.expo/feature-completion-export-delivery.log`。
 
 ## 2026-11-02 重新複查：尚未跟齊的新版功能
 

@@ -16,23 +16,52 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 class BFCamPoseDetectorModule : Module() {
+  private val poseClient = lazy { PoseDetection.getClient(
+          PoseDetectorOptions.Builder()
+            .setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE)
+            .build()
+        ) }
+  private val faceClient = lazy { FaceDetection.getClient(
+          FaceDetectorOptions.Builder()
+            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+            .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
+            .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL)
+            .setMinFaceSize(0.08f)
+            .build()
+        ) }
+  private val labelClient = lazy { ImageLabeling.getClient(
+          ImageLabelerOptions.Builder()
+            .setConfidenceThreshold(0.55f)
+            .build()
+        ) }
+  private val objectClient = lazy { com.google.mlkit.vision.objects.ObjectDetection.getClient(com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions.Builder().setDetectorMode(com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions.SINGLE_IMAGE_MODE).enableMultipleObjects().enableClassification().build()) }
+
   override fun definition() = ModuleDefinition {
     Name("BFCamPoseDetector")
+    Constants("closedTesting" to BuildConfig.CLOSED_TESTING)
+    AsyncFunction("scheduleTrialReminder") { due: Double, expiry: Double, body: String, title: String, promise: Promise ->
+      val context = appContext.reactContext ?: error("Context unavailable")
+      BFCamTrialReminder.schedule(context, due, expiry, body, title, promise)
+    }
+    AsyncFunction("cancelTrialReminder") { promise: Promise ->
+      val context = appContext.reactContext ?: error("Context unavailable")
+      BFCamTrialReminder.cancel(context, promise)
+    }
     AsyncFunction("detectObjects") { uri: String, promise: Promise ->
       try {
         val context = appContext.reactContext ?: error("Context unavailable")
         val image = InputImage.fromFilePath(context, Uri.parse(uri))
-        val detector = com.google.mlkit.vision.objects.ObjectDetection.getClient(com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions.Builder().setDetectorMode(com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions.SINGLE_IMAGE_MODE).enableMultipleObjects().enableClassification().build())
+        val detector = objectClient.value
         detector.process(image).addOnSuccessListener { objects ->
-          try {
+
             val rotated = image.rotationDegrees % 180 != 0
             val width = (if (rotated) image.height else image.width).toDouble()
             val height = (if (rotated) image.width else image.height).toDouble()
-            promise.resolve(objects.filter { item -> item.labels.any { it.text.equals("Food", ignoreCase = true) && it.confidence >= .45f } }.map { item ->
+            promise.resolve(objects.map { item ->
               mapOf("x" to item.boundingBox.left / width, "y" to item.boundingBox.top / height, "width" to item.boundingBox.width() / width, "height" to item.boundingBox.height() / height, "labels" to item.labels.map { mapOf("text" to it.text, "confidence" to it.confidence.toDouble()) })
             })
-          } finally { detector.close() }
-        }.addOnFailureListener { error -> detector.close(); promise.reject("OBJECT_FAILED", "無法定位餐點", error) }
+
+        }.addOnFailureListener { error -> promise.reject("OBJECT_FAILED", "無法定位餐點", error) }
       } catch (error: Exception) {promise.reject("OBJECT_FAILED", "無法定位餐點", error)}
     }
 
@@ -51,8 +80,9 @@ class BFCamPoseDetectorModule : Module() {
     AsyncFunction("prepareImage") { uri: String ->
       BFCamRuntime.prepareImage(appContext.reactContext ?: error("Context unavailable"), uri)
     }
+    AsyncFunction("stopLevel") { BFCamRuntime.stopLevel(); true }
     AsyncFunction("levelAngle") { BFCamRuntime.levelAngle(appContext.reactContext ?: error("Context unavailable")) }
-    OnDestroy { BFCamRuntime.stopLevel(); appContext.reactContext?.let { it.stopService(android.content.Intent(it, BackgroundExportService::class.java)) } }
+    OnDestroy { if (poseClient.isInitialized()) poseClient.value.close(); if (faceClient.isInitialized()) faceClient.value.close(); if (labelClient.isInitialized()) labelClient.value.close(); if (objectClient.isInitialized()) objectClient.value.close(); BFCamRuntime.stopLevel(); appContext.reactContext?.let { it.stopService(android.content.Intent(it, BackgroundExportService::class.java)) } }
 
 
     AsyncFunction("detect") { uri: String, promise: Promise ->
@@ -69,11 +99,7 @@ class BFCamPoseDetectorModule : Module() {
 
       try {
         val image = InputImage.fromFilePath(context, Uri.parse(uri))
-        val detector = PoseDetection.getClient(
-          PoseDetectorOptions.Builder()
-            .setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE)
-            .build()
-        )
+        val detector = poseClient.value
         val landmarkNames = mapOf(
           PoseLandmark.NOSE to "nose",
           PoseLandmark.LEFT_SHOULDER to "leftShoulder",
@@ -92,7 +118,7 @@ class BFCamPoseDetectorModule : Module() {
 
         detector.process(image)
           .addOnSuccessListener { pose ->
-            try {
+
               val landmarks = landmarkNames.mapNotNull { (type, name) ->
                 pose.getPoseLandmark(type)?.let { point ->
                   mapOf(
@@ -112,12 +138,9 @@ class BFCamPoseDetectorModule : Module() {
                   "landmarks" to landmarks
                 )
               )
-            } finally {
-              detector.close()
-            }
+
           }
           .addOnFailureListener { error ->
-            detector.close()
             promise.reject(
               "POSE_DETECTION_FAILED",
               error.message ?: "Pose detection failed.",
@@ -142,14 +165,7 @@ class BFCamPoseDetectorModule : Module() {
 
       try {
         val image = InputImage.fromFilePath(context, Uri.parse(uri))
-        val detector = FaceDetection.getClient(
-          FaceDetectorOptions.Builder()
-            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
-            .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
-            .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL)
-            .setMinFaceSize(0.08f)
-            .build()
-        )
+        val detector = faceClient.value
         val landmarks = mapOf(
           "LEFT_EYE" to FaceLandmark.LEFT_EYE,
           "RIGHT_EYE" to FaceLandmark.RIGHT_EYE,
@@ -176,7 +192,7 @@ class BFCamPoseDetectorModule : Module() {
 
         detector.process(image)
           .addOnSuccessListener { faces ->
-            try {
+
               promise.resolve(mapOf(
                 "width" to image.width,
                 "height" to image.height,
@@ -200,12 +216,9 @@ class BFCamPoseDetectorModule : Module() {
                   )
                 }
               ))
-            } finally {
-              detector.close()
-            }
+
           }
           .addOnFailureListener { error ->
-            detector.close()
             promise.reject("FACE_DETECTION_FAILED", error.message ?: "Face detection failed.", error)
           }
       } catch (error: Exception) {
@@ -222,15 +235,11 @@ class BFCamPoseDetectorModule : Module() {
 
       try {
         val image = InputImage.fromFilePath(context, Uri.parse(uri))
-        val labeler = ImageLabeling.getClient(
-          ImageLabelerOptions.Builder()
-            .setConfidenceThreshold(0.55f)
-            .build()
-        )
+        val labeler = labelClient.value
 
         labeler.process(image)
           .addOnSuccessListener { labels ->
-            try {
+
               promise.resolve(
                 mapOf(
                   "width" to image.width,
@@ -247,12 +256,9 @@ class BFCamPoseDetectorModule : Module() {
                     }
                 )
               )
-            } finally {
-              labeler.close()
-            }
+
           }
           .addOnFailureListener { error ->
-            labeler.close()
             promise.reject("IMAGE_LABELING_FAILED", error.message ?: "Image labeling failed.", error)
           }
       } catch (error: Exception) {
